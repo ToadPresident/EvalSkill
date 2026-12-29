@@ -100,9 +100,9 @@ class TransferForecast(unittest.TestCase):
             command = [sys.executable, str(TOOL), str(source), "--output-dir", str(out)]
             subprocess.run(command, cwd=root, capture_output=True, check=True)
             self.assertNotEqual(subprocess.run(command, cwd=root, capture_output=True).returncode, 0)
-            report = (out / "report.md").read_text()
+            report = (out / "report.md").read_text(encoding="utf-8")
             self.assertIn("Judge: old → new (source: Spec, §1)", report)
-            result = json.loads((out / "result.json").read_text())
+            result = json.loads((out / "result.json").read_text(encoding="utf-8"))
             self.assertEqual(result["input_sha256"], hashlib.sha256(source.read_bytes()).hexdigest())
             self.assertIn(f"{result['predictions'][0]['estimate'] * 100:+.2f}", report)
             subprocess.run(command + ["--verify"], cwd=root, capture_output=True, check=True)
