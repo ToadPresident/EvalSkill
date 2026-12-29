@@ -1,0 +1,3 @@
+-r skills/m2m-validity-audit/requirements.txt
+pytest>=7.4
+PyYAML>=6

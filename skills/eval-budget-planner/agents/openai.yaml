@@ -1,0 +1,6 @@
+interface:
+  display_name: "Eval Budget Planner"
+  short_description: "Allocate finite LLM eval budgets across tasks, repeat runs, and judges"
+  default_prompt: "Use $eval-budget-planner to decide how many benchmark tasks vs repeat runs or judges I should afford under my evaluation budget."
+policy:
+  allow_implicit_invocation: true

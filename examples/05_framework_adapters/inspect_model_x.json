@@ -1,0 +1,13 @@
+{
+  "eval": {
+    "task": "code_qa",
+    "model": "Model-X"
+  },
+  "samples": [
+    {"id": "q1", "epoch": 1, "scores": {"accuracy": {"value": "C"}}, "output": {"completion": "def f(x): return x + 1"}},
+    {"id": "q1", "epoch": 2, "scores": {"accuracy": {"value": "C"}}, "output": {"completion": "def f(x): return x + 1"}},
+    {"id": "q2", "epoch": 1, "scores": {"accuracy": {"value": "I"}}, "output": {"completion": "return 0"}},
+    {"id": "q2", "epoch": 2, "scores": {"accuracy": {"value": "C"}}, "output": {"completion": "return 42"}},
+    {"id": "q3", "epoch": 1, "scores": {}, "error": "rate_limit_timeout", "output": {"completion": ""}}
+  ]
+}

@@ -1,0 +1,64 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "evalskill"
+version = "6.0.0"
+description = "Deterministic diagnostics, budget planning, and validity audits for AI benchmarks and coding agents"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+keywords = [
+    "ai-evaluation",
+    "benchmarks",
+    "llm-eval",
+    "agent-skills",
+    "psychometrics",
+    "benchmark-doctor",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = [
+    "jsonschema>=4.18",
+]
+
+[project.optional-dependencies]
+stats = [
+    "numpy>=1.24",
+    "scipy>=1.10",
+]
+all = [
+    "numpy>=1.24",
+    "scipy>=1.10",
+]
+dev = [
+    "numpy>=1.24",
+    "scipy>=1.10",
+    "pytest>=7.4",
+    "PyYAML>=6",
+]
+
+[project.scripts]
+evalskill = "evalskill.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/ToadPresident/EvalSkill"
+Repository = "https://github.com/ToadPresident/EvalSkill"
+Issues = "https://github.com/ToadPresident/EvalSkill/issues"
+
+[tool.setuptools.packages.find]
+include = ["evalskill*"]
+
+[tool.setuptools.package-data]
+evalskill = ["core/schema/*.json"]

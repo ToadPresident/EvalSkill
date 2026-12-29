@@ -1,14 +1,39 @@
-# Contributing
+# Contributing to EvalSkill
 
-Keep the skill focused on complete, sourced analyses of benchmark claims. Changes should explain the observed problem, the proposed behavior and how the change was checked.
+Contributions are welcome under the [MIT License](LICENSE)—especially new eval-framework adapters (e.g., OpenCompass, HELM, Harbor, custom JSONL formats), real-world anonymized diagnostic examples, and statistical edge-case tests.
 
-- Keep the skill and report template in English. Preserve explicit Chinese/bilingual report support.
-- Distinguish M2M principles, external methods and implementation choices. Add exact method/source locations for substantive analytical rules.
-- Keep the entrypoint concise; load detailed method instructions only when their conditions apply.
-- Add or change helper code only for concrete reusable operations. Validate assumptions, data semantics and execution status; do not introduce automatic validity scores or silent synthetic fallback.
-- Test observable behavior with synthetic fixtures and independently check numerical expectations. Run `python3 -m unittest discover -s skills/scientific-benchmark-validity/tests -v`.
-- For report comparisons, use matched primary inputs, preserve the first completed outputs, and review evidence support rather than merely counting headings or matching ratings. Keep known-case calibration separate from held-out evaluation.
-- Keep papers, real datasets, reports, logs, local paths, credentials and generated artifacts out of commits. Include only compact non-sensitive synthetic fixtures in tests.
-- Update the version, README and CHANGELOG when behavior changes. Preserve prior releases in Git history/tags; do not overwrite old calibration outputs.
+## Development setup
 
-Review feedback and issue discussions should use minimal, redacted examples. This repository does not require running live model APIs to execute its software tests.
+```sh
+python3 -m pip install -e ".[dev]"
+```
+
+## Architecture rule: edit `evalskill/`, then sync `skills/`
+
+Each skill under `skills/` (`benchmark-doctor`, `eval-budget-planner`, `m2m-validity-audit`) is intentionally **self-contained** so users can install a single skill via `npx skills add` without installing the full Python package.
+
+The canonical Python sources live under `evalskill/`. After modifying any shared core module, adapter, or quick runner, sync the skills and verify byte identity:
+
+```sh
+python3 scripts/sync_skills.py
+python3 scripts/sync_skills.py --check
+```
+
+## Required checks before opening a PR
+
+```sh
+# 1. Unit, schema, adapter, CLI, and replay-tamper tests
+python3 -m pytest tests/
+
+# 2. Skill synchronization check
+python3 scripts/sync_skills.py --check
+
+# 3. End-to-end packaging check across 6 coding-agent targets (requires Node.js & Git)
+python3 scripts/check_installation.py
+```
+
+## Measurement invariants to preserve
+
+- Never silently convert missing, timed-out, or errored evaluations to `0`.
+- Keep exact deterministic replay (`--verify`) passing without external network calls or active HTML/JS.
+- Label any synthetic fixtures explicitly as `synthetic`; never check private transcripts, credentials, or raw unpermitted datasets into the repository.

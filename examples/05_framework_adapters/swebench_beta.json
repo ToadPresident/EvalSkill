@@ -1,0 +1,8 @@
+{
+  "model_name_or_path": "Agent-Beta",
+  "dataset_name": "SWE-bench-Mini-Demo",
+  "resolved_ids": ["django__101", "django__103", "sympy__201", "sympy__203", "scikit__302", "requests__401"],
+  "unresolved_ids": ["django__102", "sympy__202", "scikit__301", "scikit__303"],
+  "empty_patch_ids": [],
+  "error_ids": []
+}

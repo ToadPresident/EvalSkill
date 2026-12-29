@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A fixed-record comparison on one benchmark condition",
+  "type": "object",
+  "required": ["left", "right", "condition", "metrics", "k"],
+  "additionalProperties": false,
+  "properties": {
+    "left": {"$ref": "#/$defs/id"},
+    "right": {"$ref": "#/$defs/id"},
+    "condition": {"$ref": "#/$defs/id"},
+    "metrics": {"type": "array", "uniqueItems": true, "minItems": 1,
+                "items": {"enum": ["single", "any", "all", "first_all"]}},
+    "k": {"oneOf": [{"const": "common"}, {"type": "integer", "minimum": 1, "maximum": 1024}]}
+  },
+  "$defs": {"id": {"type": "string", "minLength": 1, "maxLength": 180, "pattern": "^[^\\u0000-\\u001f\\u007f]+$"}}
+}
