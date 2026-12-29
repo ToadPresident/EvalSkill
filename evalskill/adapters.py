@@ -17,6 +17,7 @@ import tempfile
 from typing import Any
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
+import zipfile
 
 
 MISSING_TOKENS = {"", "none", "null", "na", "n/a", "nan", "missing", "ungraded", "error", "infra_error", "timeout"}
@@ -24,8 +25,8 @@ TRUE_TOKENS = {"1", "1.0", "true", "t", "yes", "y", "pass", "passed", "correct",
 FALSE_TOKENS = {"0", "0.0", "false", "f", "no", "n", "fail", "failed", "incorrect", "i", "unresolved", "valid_fail"}
 
 ALIASES = {
-    "system": ("system", "system_id", "config_label", "agent_id", "model", "model_id", "model_name", "agent", "config", "config_id", "solver", "candidate", "run_name"),
-    "item": ("item", "item_id", "capsule_id", "task", "task_id", "instance_id", "question_id", "problem_id", "doc_id", "sample_id", "id"),
+    "system": ("system", "system_id", "config_label", "agent_id", "model", "model_id", "model_name", "provider", "agent", "config", "config_id", "solver", "candidate", "run_name"),
+    "item": ("item", "item_id", "capsule_id", "task", "task_id", "instance_id", "question_id", "problem_id", "doc_id", "sample_id", "trace_id", "id"),
     "score": ("score", "successful", "passed", "pass", "success", "resolved", "correct", "reward", "grade", "rating", "accuracy", "acc", "exact_match", "value"),
     "trial": ("trial", "trial_id", "rep_idx", "repeat", "repeat_id", "attempt", "attempt_id", "epoch", "run", "run_id", "seed", "sample"),
     "judge": ("judge", "grader", "evaluator", "rater", "judge_id", "grader_id", "scorer"),
@@ -196,6 +197,12 @@ def _extract_output_hash(row: dict[str, Any], colmap: dict[str, str]) -> tuple[s
 def detect_format(path: Path) -> str:
     """Detect evaluation log format from file extension and content."""
     suffix = path.suffix.lower()
+    if suffix == ".eval" or (suffix == ".zip" and zipfile.is_zipfile(path)):
+        if zipfile.is_zipfile(path):
+            with zipfile.ZipFile(path) as zf:
+                names = set(zf.namelist())
+                if "header.json" in names or any(n.startswith("samples/") and n.endswith(".json") for n in names):
+                    return "inspect-eval"
     if suffix == ".csv":
         return "csv"
     if suffix == ".jsonl":
@@ -212,11 +219,105 @@ def detect_format(path: Path) -> str:
                 return "swebench"
             if "resolved" in obj and isinstance(obj["resolved"], list) and any(k in obj for k in ("no_logs", "no_generation")):
                 return "swebench-results"
+            if _looks_like_promptfoo(obj):
+                return "promptfoo"
             if "results" in obj and isinstance(obj["results"], dict) and "samples" in obj:
                 return "lm-eval"
         if isinstance(obj, list):
             return "json"
     raise ValueError(f"Unsupported or unrecognized evaluation file format: {path}")
+
+
+def _looks_like_promptfoo(obj: dict[str, Any]) -> bool:
+    res = obj.get("results")
+    items = None
+    if isinstance(res, dict) and isinstance(res.get("results"), list):
+        items = res["results"]
+    elif isinstance(res, list):
+        items = res
+    elif isinstance(obj.get("outputs"), list):
+        items = obj["outputs"]
+    if not items:
+        return False
+    first = items[0]
+    return isinstance(first, dict) and "provider" in first and any(
+        k in first for k in ("promptIdx", "gradingResult", "success", "testIdx", "response")
+    )
+
+
+def _read_promptfoo(path: Path, label: str | None = None) -> list[dict[str, Any]]:
+    """Read Promptfoo JSON output (results.results[] or flat results[]), preserving errors as ungraded."""
+    obj = json.loads(path.read_text(encoding="utf-8"))
+    res = obj.get("results")
+    if isinstance(res, dict) and isinstance(res.get("results"), list):
+        entries = res["results"]
+    elif isinstance(res, list):
+        entries = res
+    else:
+        entries = obj.get("outputs") or []
+
+    condition = str((obj.get("config") or {}).get("description") or path.stem)
+    seen: dict[tuple[str, str], int] = {}
+    rows: list[dict[str, Any]] = []
+    for idx, entry in enumerate(entries):
+        prov = entry.get("provider")
+        if isinstance(prov, dict):
+            sys_name = label or str(prov.get("label") or prov.get("id") or "provider")
+        else:
+            sys_name = label or str(prov or "provider")
+        tc = entry.get("testCase") if isinstance(entry.get("testCase"), dict) else {}
+        if tc.get("description"):
+            item = str(tc["description"])
+        elif entry.get("testIdx") is not None:
+            item = f"test_{entry['testIdx']}"
+        elif entry.get("vars"):
+            item = "vars_" + sha256_text(json.dumps(entry["vars"], sort_keys=True, ensure_ascii=False))[:10]
+        else:
+            item = f"case_{idx}"
+        trial = str(seen.get((sys_name, item), 0))
+        seen[(sys_name, item)] = seen.get((sys_name, item), 0) + 1
+
+        resp_obj = entry.get("response")
+        resp_text = ""
+        if isinstance(resp_obj, dict) and resp_obj.get("output") is not None:
+            resp_text = str(resp_obj["output"])
+        elif isinstance(resp_obj, str):
+            resp_text = resp_obj
+
+        has_error = bool(entry.get("error")) or (isinstance(resp_obj, dict) and bool(resp_obj.get("error")))
+        grading = entry.get("gradingResult") if isinstance(entry.get("gradingResult"), dict) else None
+        if has_error:
+            score_val, status = None, "ungraded"
+        elif entry.get("success") is not None:
+            score_val, status = (1 if bool(entry["success"]) else 0), "graded"
+        elif grading is not None and grading.get("pass") is not None:
+            score_val, status = (1 if bool(grading["pass"]) else 0), "graded"
+        elif entry.get("score") is not None:
+            score_val, status = parse_score(entry.get("score"))
+        else:
+            score_val, status = None, "ungraded"
+
+        rows.append({
+            "system": sys_name,
+            "item": item,
+            "trial": trial,
+            "score": score_val,
+            "status": status,
+            "condition": condition,
+            "output_sha256": sha256_text(resp_text) if resp_text else None,
+        })
+    return rows
+
+
+def _read_inspect_eval_zip(path: Path, label: str | None = None, metric: str | None = None) -> list[dict[str, Any]]:
+    """Read native Inspect AI .eval ZIP archives (header.json + samples/*.json)."""
+    with zipfile.ZipFile(path) as zf:
+        header = json.loads(zf.read("header.json").decode("utf-8")) if "header.json" in zf.namelist() else {}
+        samples = []
+        for name in sorted(zf.namelist()):
+            if name.startswith("samples/") and name.endswith(".json"):
+                samples.append(json.loads(zf.read(name).decode("utf-8")))
+    return _extract_inspect_rows({"eval": header.get("eval") or {}, "samples": samples}, path.stem, label=label, metric=metric)
 
 
 def _first_json_line(path: Path) -> Any:
@@ -230,8 +331,12 @@ def _first_json_line(path: Path) -> Any:
 
 def _read_inspect_log(path: Path, label: str | None = None, metric: str | None = None) -> list[dict[str, Any]]:
     data = json.loads(path.read_text(encoding="utf-8"))
+    return _extract_inspect_rows(data, path.stem, label=label, metric=metric)
+
+
+def _extract_inspect_rows(data: dict[str, Any], stem: str, *, label: str | None = None, metric: str | None = None) -> list[dict[str, Any]]:
     eval_meta = data.get("eval") or {}
-    system = label or str(eval_meta.get("model") or path.stem)
+    system = label or str(eval_meta.get("model") or stem)
     condition = str(eval_meta.get("task") or "default")
     rows: list[dict[str, Any]] = []
     seen_counts: dict[str, int] = {}
@@ -522,6 +627,16 @@ def load_records(
         sources.append(source_name)
         if detected == "inspect":
             rows = _read_inspect_log(path, label=label, metric=metric)
+            has_explicit_trial = True
+            hashed_from_text = True
+            all_rows.extend(rows)
+        elif detected == "inspect-eval":
+            rows = _read_inspect_eval_zip(path, label=label, metric=metric)
+            has_explicit_trial = True
+            hashed_from_text = True
+            all_rows.extend(rows)
+        elif detected == "promptfoo":
+            rows = _read_promptfoo(path, label=label)
             has_explicit_trial = True
             hashed_from_text = True
             all_rows.extend(rows)

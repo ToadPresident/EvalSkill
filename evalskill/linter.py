@@ -873,13 +873,16 @@ def run_check(
         html_path = output / "xray_report.html"
         json_path = output / "xray_summary.json"
         follow_path = output / "follow_up.json"
+        pr_path = output / "pr_comment.md"
         html_path.write_text(visual_mod.render_html(report), encoding="utf-8")
         json_path.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         follow_path.write_text(json.dumps({"benchmark": bench_name, "follow_up_ids": report["follow_up_ids"]}, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        pr_path.write_text(visual_mod.render_pr_comment(report), encoding="utf-8")
         report["artifacts"] = {
             "output_dir": str(output),
             "html": str(html_path),
             "json": str(json_path),
             "follow_up": str(follow_path),
+            "pr_comment": str(pr_path),
         }
     return report

@@ -117,7 +117,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_chk.add_argument("--cap", type=int, help="Step/turn cap (for capped execution logs)")
     p_chk.add_argument("--total-tasks", type=int, help="Total benchmark task count (e.g. 300 for SWE-bench Lite)")
     p_chk.add_argument("--benchmark", help="Display title for the report")
-    p_chk.add_argument("--format", default="auto", choices=["auto", "csv", "jsonl", "json", "inspect", "lm-eval", "swebench", "swebench-results"])
+    p_chk.add_argument("--format", default="auto", choices=["auto", "csv", "jsonl", "json", "inspect", "inspect-eval", "promptfoo", "lm-eval", "swebench", "swebench-results"])
     p_chk.add_argument("--metric-name", help="Score key for Inspect AI or lm-eval")
     p_chk.add_argument("--col", action="append", help="Column override as role=column (repeatable)")
     p_chk.add_argument("--fail-on", choices=["none", "critical", "warning"], default="none", help="Exit nonzero on findings (CI gate)")
@@ -198,7 +198,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_rep.add_argument("--resampling", choices=["item", "none"], default="item")
     p_rep.add_argument("--benchmark", default="Benchmark")
     p_rep.add_argument("--version-label", default="v1")
-    p_rep.add_argument("--format", default="auto", choices=["auto", "csv", "jsonl", "json", "inspect", "lm-eval", "swebench"])
+    p_rep.add_argument("--format", default="auto", choices=["auto", "csv", "jsonl", "json", "inspect", "inspect-eval", "promptfoo", "lm-eval", "swebench", "swebench-results"])
     p_rep.add_argument("--metric-name", help="Score key to extract from Inspect AI or lm-eval logs")
     p_rep.add_argument("--synthetic", action="store_true")
     p_rep.add_argument("--col", action="append")
@@ -256,7 +256,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_conv = sub.add_parser("convert", help="Convert Inspect AI, lm-eval, SWE-bench, or JSONL logs to standard CSV")
     p_conv.add_argument("inputs", nargs="+", help="Input file(s), optional label=path")
     p_conv.add_argument("-o", "--output", type=Path, required=True, help="Output CSV path")
-    p_conv.add_argument("--format", default="auto", choices=["auto", "csv", "jsonl", "json", "inspect", "lm-eval", "swebench"])
+    p_conv.add_argument("--format", default="auto", choices=["auto", "csv", "jsonl", "json", "inspect", "inspect-eval", "promptfoo", "lm-eval", "swebench", "swebench-results"])
     p_conv.add_argument("--metric-name", help="Score key for Inspect AI or lm-eval")
 
     # 6. demo

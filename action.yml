@@ -1,0 +1,160 @@
+name: "EvalSkill X-Ray"
+description: "Deterministic linter & CI gate for LLM benchmarks—catch missing-grade illusions, judge drift, pass@k flips, and pseudoreplication in PRs."
+author: "ToadPresident"
+
+branding:
+  icon: "activity"
+  color: "gray-dark"
+
+inputs:
+  inputs:
+    description: "Space-separated evaluation file path(s) or label=path / label=https://... URLs"
+    required: true
+  left:
+    description: "Optional left system name"
+    required: false
+    default: ""
+  right:
+    description: "Optional right system name"
+    required: false
+    default: ""
+  condition:
+    description: "Optional split/condition filter"
+    required: false
+    default: ""
+  scale:
+    description: "Optional score scale min,max (e.g. 1,10)"
+    required: false
+    default: ""
+  total-tasks:
+    description: "Optional total benchmark task count (e.g. 300 for SWE-bench Lite)"
+    required: false
+    default: ""
+  benchmark:
+    description: "Optional display name for the report"
+    required: false
+    default: ""
+  fail-on:
+    description: "Fail the workflow when findings reach this severity: none | critical | warning"
+    required: false
+    default: "critical"
+  output-dir:
+    description: "Directory where xray_report.html, xray_summary.json, follow_up.json, and pr_comment.md are written"
+    required: false
+    default: "evalskill_out/xray"
+  post-pr-comment:
+    description: "Post or update a sticky PR comment with the X-Ray summary (requires pull-requests: write)"
+    required: false
+    default: "true"
+  github-token:
+    description: "GitHub token used to post PR comments"
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  critical-count:
+    description: "Number of critical findings"
+    value: ${{ steps.run.outputs.critical_count }}
+  warning-count:
+    description: "Number of warning findings"
+    value: ${{ steps.run.outputs.warning_count }}
+  report-html:
+    description: "Path to the offline inline-SVG X-Ray HTML report"
+    value: ${{ steps.run.outputs.report_html }}
+  summary-json:
+    description: "Path to xray_summary.json"
+    value: ${{ steps.run.outputs.summary_json }}
+  pr-comment-md:
+    description: "Path to pr_comment.md"
+    value: ${{ steps.run.outputs.pr_comment_md }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Install EvalSkill
+      shell: bash
+      run: python3 -m pip install --quiet "${{ github.action_path }}"
+
+    - name: Run EvalSkill X-Ray check
+      id: run
+      shell: bash
+      env:
+        ES_INPUTS: ${{ inputs.inputs }}
+        ES_LEFT: ${{ inputs.left }}
+        ES_RIGHT: ${{ inputs.right }}
+        ES_CONDITION: ${{ inputs.condition }}
+        ES_SCALE: ${{ inputs.scale }}
+        ES_TOTAL_TASKS: ${{ inputs.total-tasks }}
+        ES_BENCHMARK: ${{ inputs.benchmark }}
+        ES_FAIL_ON: ${{ inputs.fail-on }}
+        ES_OUTPUT: ${{ inputs.output-dir }}
+      run: |
+        set +e
+        python3 - <<'PY'
+        import json, os, shlex, subprocess, sys
+        from pathlib import Path
+
+        out = Path(os.environ["ES_OUTPUT"])
+        cmd = ["evalskill", "check", *shlex.split(os.environ["ES_INPUTS"]), "-o", str(out), "--overwrite", "--fail-on", os.environ["ES_FAIL_ON"]]
+        for env_key, flag in (
+            ("ES_LEFT", "--left"),
+            ("ES_RIGHT", "--right"),
+            ("ES_CONDITION", "--condition"),
+            ("ES_SCALE", "--scale"),
+            ("ES_TOTAL_TASKS", "--total-tasks"),
+            ("ES_BENCHMARK", "--benchmark"),
+        ):
+            val = os.environ.get(env_key, "").strip()
+            if val:
+                cmd.extend([flag, val])
+
+        proc = subprocess.run(cmd)
+        summary_path = out / "xray_summary.json"
+        pr_path = out / "pr_comment.md"
+        html_path = out / "xray_report.html"
+
+        gh_out = Path(os.environ["GITHUB_OUTPUT"])
+        with gh_out.open("a", encoding="utf-8") as fh:
+            fh.write(f"exit_code={proc.returncode}\n")
+            fh.write(f"report_html={html_path}\n")
+            fh.write(f"summary_json={summary_path}\n")
+            fh.write(f"pr_comment_md={pr_path}\n")
+            if summary_path.exists():
+                data = json.loads(summary_path.read_text(encoding="utf-8"))
+                fh.write(f"critical_count={data['counts']['critical']}\n")
+                fh.write(f"warning_count={data['counts']['warning']}\n")
+            else:
+                fh.write("critical_count=0\nwarning_count=0\n")
+
+        step_summary = os.environ.get("GITHUB_STEP_SUMMARY")
+        if step_summary and pr_path.exists():
+            with open(step_summary, "a", encoding="utf-8") as sf:
+                sf.write(pr_path.read_text(encoding="utf-8") + "\n")
+        PY
+
+    - name: Post or update sticky PR comment
+      if: ${{ inputs.post-pr-comment == 'true' && github.event_name == 'pull_request' && inputs.github-token != '' }}
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        REPO: ${{ github.repository }}
+        PR_MD: ${{ steps.run.outputs.pr_comment_md }}
+      run: |
+        if [ -f "$PR_MD" ]; then
+          EXISTING_ID=$(gh api "repos/${REPO}/issues/${PR_NUMBER}/comments" --jq '.[] | select(.body | contains("<!-- evalskill-xray -->")) | .id' | head -n 1)
+          if [ -n "$EXISTING_ID" ]; then
+            gh api -X PATCH "repos/${REPO}/issues/comments/${EXISTING_ID}" -F "body=@${PR_MD}" >/dev/null
+          else
+            gh api -X POST "repos/${REPO}/issues/${PR_NUMBER}/comments" -F "body=@${PR_MD}" >/dev/null
+          fi
+        fi
+
+    - name: Enforce CI gate exit code
+      shell: bash
+      run: |
+        CODE="${{ steps.run.outputs.exit_code }}"
+        if [ "${CODE:-0}" != "0" ]; then
+          echo "::error::EvalSkill X-Ray gate blocked the run (exit code ${CODE}). See the Step Summary or xray_report.html."
+          exit "${CODE}"
+        fi

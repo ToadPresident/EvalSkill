@@ -6,15 +6,12 @@ Ready-to-post announcements grounded 100% in reproducible findings from official
 
 ## 1. X / Twitter Thread (English)
 
-**Tweet 1 (Hook + attach `docs/assets/hero-terminal-xray.png`)**
-> Stop shipping fake LLM leaderboard wins.
+**Tweet 1 (Hook + attach `docs/assets/swebench-lite-84-audit.png`)**
+> We audited all **84 official SWE-bench Lite submissions** with our deterministic eval linter (**EvalSkill v6.2, MIT**).
 >
-> We ran our new deterministic eval linter (**EvalSkill v6.1, MIT**) on live public **SWE-bench Lite** and **CORE-Bench** logs.
->
-> In 2 seconds it caught:
-> • A **-4.00 pp** leaderboard loss that's actually **[-4.00, +5.67] pp** (unresolved!)
-> • **`pass@5` vs `pass^5`** crowning opposite frontier models on the exact same 39 tasks
-> • Row-level CIs **33% too narrow** due to pseudoreplication 🧵👇
+> • **16/84 (19%)** have missing container logs (`no_logs > 0`, up to 42 tasks / +14.0 pp)
+> • **7/66 (10.6%)** adjacent leaderboard ranks are unresolved once you stop scoring missing logs as 0
+> • Try the zero-upload browser Playground: https://toadpresident.github.io/EvalSkill/ 🧵👇
 
 **Tweet 2 (Live SWE-bench Lite catch + attach `docs/assets/xray-swebench-lite.png`)**
 > Real catch #1 — Official SWE-bench Lite (`20250310_codefuse-cgm` vs `20250226_sweagent_claude-3-7`):
@@ -34,14 +31,12 @@ Ready-to-post announcements grounded 100% in reproducible findings from official
 > • On `pass^5` (all 5 of 5): **gpt-5.3-codex wins 89.7% vs 76.9%** (+12.82 pp)
 > • Treating 195 rows as independent shrinks the 95% CI by **33%**!
 
-**Tweet 4 (Install & CI gate CTA)**
-> Works on CSV, JSONL, SWE-bench, Inspect AI, and lm-eval—with `--fail-on critical` for CI gates and zero-JS inline SVG X-Ray reports.
+**Tweet 4 (Install, GitHub Action & Playground CTA)**
+> Works natively on **Promptfoo JSON**, **Inspect AI `.eval`**, **SWE-bench**, **lm-eval**, and CSV/JSONL—with a 6-line **GitHub Action** that posts sticky PR X-Ray comments and blocks merges on fake wins.
 >
-> Try it in 10 seconds:
-> • Python CLI: `uvx --from git+https://github.com/ToadPresident/EvalSkill evalskill demo --overwrite`
+> • Try in browser (zero upload): https://toadpresident.github.io/EvalSkill/
 > • Claude Code / Codex / Cursor skill: `npx skills add ToadPresident/EvalSkill --skill benchmark-doctor`
->
-> GitHub (MIT): https://github.com/ToadPresident/EvalSkill
+> • GitHub (MIT): https://github.com/ToadPresident/EvalSkill
 
 ---
 

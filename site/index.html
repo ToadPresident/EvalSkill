@@ -1,0 +1,669 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EvalSkill X-Ray Playground — Deterministic LLM Benchmark Linter</title>
+<meta name="description" content="Lint LLM benchmark logs directly in your browser. Catch missing-grade illusions, judge drift, pass@k vs pass^k flips, and pseudoreplication with zero server upload.">
+<style>
+:root{--bg:#f4f4f5;--card:#ffffff;--ink:#09090b;--muted:#52525b;--line:#e4e4e7;--crit:#dc2626;--crit-bg:#fef2f2;--warn:#d97706;--warn-bg:#fffbeb;--ok:#059669;--ok-bg:#ecfdf5;--blue:#2563eb}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14.5px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif}
+header.top{background:#09090b;color:#fafafa;border-bottom:1px solid #27272a}
+.top-inner{max-width:1040px;margin:0 auto;padding:18px 20px;display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}
+.brand-row{display:flex;align-items:center;gap:10px}
+.logo{width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,#2563eb,#10b981);display:grid;place-items:center;font-weight:800;font-size:15px;color:#fff}
+.brand-title{font-weight:700;font-size:16px;letter-spacing:-.01em}
+.brand-badge{font-size:11px;padding:2px 8px;border-radius:999px;background:#27272a;color:#a1a1aa;font-weight:600}
+.nav-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:9px;font-size:13px;font-weight:600;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer;text-decoration:none;transition:.15s}
+.btn:hover{background:#f4f4f5}
+.btn-dark{background:#18181b;color:#fff;border-color:#3f3f46}.btn-dark:hover{background:#27272a}
+.btn-primary{background:#2563eb;color:#fff;border-color:#2563eb}.btn-primary:hover{background:#1d4ed8}
+.wrap{max-width:1040px;margin:22px auto 48px;padding:0 18px;display:grid;gap:18px}
+.intro{background:#09090b;color:#fafafa;border-radius:16px;padding:24px 28px;display:grid;gap:14px}
+.intro h1{margin:0;font-size:clamp(22px,3vw,30px);letter-spacing:-.02em;line-height:1.2}
+.intro p{margin:0;color:#d4d4d8;max-width:740px}
+.preset-bar{display:flex;gap:10px;flex-wrap:wrap}
+.preset{padding:9px 14px;border-radius:10px;border:1px solid #3f3f46;background:#18181b;color:#fafafa;font-size:13px;font-weight:600;cursor:pointer;transition:.15s}
+.preset:hover{border-color:#71717a;background:#27272a}
+.preset.active{background:#fff;color:#09090b;border-color:#fff}
+.controls-grid{display:grid;grid-template-columns:1.5fr 1fr;gap:16px}
+@media(max-width:820px){.controls-grid{grid-template-columns:1fr}}
+.dropzone{background:var(--card);border:2px dashed #cbd5e1;border-radius:14px;padding:20px 22px;display:flex;flex-direction:column;justify-content:center;gap:8px;cursor:pointer;transition:.15s}
+.dropzone.drag{border-color:#2563eb;background:#eff6ff}
+.dropzone h2{margin:0;font-size:15px}
+.dropzone p{margin:0;font-size:13px;color:var(--muted)}
+.drop-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:6px}
+.budget-box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px;display:grid;gap:10px}
+.budget-box h2{margin:0;font-size:15px}
+.field-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.field label{display:block;font-size:11.5px;color:var(--muted);font-weight:600;margin-bottom:3px}
+.field input,.field select{width:100%;padding:6px 9px;border:1px solid var(--line);border-radius:8px;font-size:13px}
+.budget-ans{padding:10px 12px;border-radius:9px;background:#f4f4f5;font-size:12.5px;color:#18181b;font-weight:500}
+.budget-ans.skip{background:var(--ok-bg);color:#065f46;border:1px solid #a7f3d0}
+.budget-ans.pilot{background:var(--warn-bg);color:#92400e;border:1px solid #fde68a}
+/* Report dashboard styles */
+.report-hero{background:#09090b;color:#fafafa;border-radius:16px;padding:24px 28px}
+.hero-top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.status-badge{padding:5px 12px;border-radius:999px;font-size:12px;font-weight:700;letter-spacing:.04em}
+.status-crit{background:#dc2626;color:#fff}.status-warn{background:#f59e0b;color:#18181b}.status-ok{background:#10b981;color:#052e16}
+.verdict{margin-top:14px;padding:12px 15px;border-radius:10px;background:rgba(255,255,255,.08);border-left:4px solid #f59e0b;font-size:14.5px;font-weight:500}
+.verdict-crit{border-left-color:#ef4444}.verdict-ok{border-left-color:#10b981}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:15px 17px}
+.kpi-label{font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:600}
+.kpi-val{font-size:21px;font-weight:700;margin:4px 0 2px;font-variant-numeric:tabular-nums}
+.kpi-val.danger{color:var(--crit)}.kpi-val.warn{color:var(--warn)}.kpi-val.ok{color:var(--ok)}
+.kpi-note{font-size:12px;color:var(--muted)}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 24px}
+.panel h2{margin:0 0 4px;font-size:16px}
+.panel-sub{margin:0 0 12px;font-size:13px;color:var(--muted)}
+.chart-svg{width:100%;height:auto;display:block}
+.axis-hint{font-size:11.5px;fill:#71717a;font-weight:600}.axis-tick{font-size:11.5px;fill:#52525b}
+.row-label{font-size:13px;fill:#18181b;font-weight:600}.row-sub{font-size:11.5px;fill:#71717a}
+.val-label{font-size:13px;font-weight:700}.val-small{font-size:11.5px;font-weight:700}
+.legend-flex{display:flex;flex-wrap:wrap;gap:10px 18px;margin-top:12px;font-size:12.5px;color:#3f3f46}
+.leg-item{display:inline-flex;align-items:center;gap:7px}
+.leg-swatch{display:inline-block;width:11px;height:11px;border-radius:3px}
+.leg-line{display:inline-block;width:22px;height:0}
+.findings{display:grid;gap:12px}
+.finding{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--line);border-radius:12px;padding:15px 19px}
+.finding-critical{border-left-color:var(--crit);background:linear-gradient(90deg,var(--crit-bg) 0%,#fff 18%)}
+.finding-warning{border-left-color:var(--warn);background:linear-gradient(90deg,var(--warn-bg) 0%,#fff 18%)}
+.finding-pass{border-left-color:var(--ok)}.finding-info{border-left-color:var(--blue)}
+.finding-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:5px}
+.finding h3{margin:0;font-size:15px}.finding p{margin:4px 0 8px;color:#27272a}
+.pill{font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px}
+.pill-critical{background:var(--crit);color:#fff}.pill-warning{background:var(--warn);color:#fff}
+.pill-pass{background:var(--ok-bg);color:var(--ok)}.pill-info{background:#eff6ff;color:var(--blue)}
+.id-list{font-size:12px;color:var(--muted);margin:8px 0;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.id-list code{background:#f4f4f5;border:1px solid var(--line);padding:1px 6px;border-radius:6px;color:#18181b}
+.fix{font-size:13px;background:#f8fafc;border:1px solid #e2e8f0;padding:8px 12px;border-radius:8px;margin-top:8px}
+.cmd-bar{background:#18181b;color:#e4e4e7;border-radius:12px;padding:14px 18px;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.cmd-bar code{color:#67e8f9;word-break:break-all}
+.err-box{padding:12px 16px;border-radius:10px;background:var(--crit-bg);border:1px solid #fecaca;color:#991b1b;font-weight:500;display:none}
+footer{text-align:center;font-size:12.5px;color:var(--muted);padding:12px 0 28px}
+footer a{color:#18181b;font-weight:600}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="top-inner">
+    <div class="brand-row">
+      <div class="logo">E</div>
+      <span class="brand-title">EvalSkill X-Ray Playground</span>
+      <span class="brand-badge">100% Client-Side · Zero Upload</span>
+    </div>
+    <div class="nav-actions">
+      <button class="btn btn-dark" id="copySkillBtn" type="button">Copy Agent Skill Install</button>
+      <a class="btn btn-primary" href="https://github.com/ToadPresident/EvalSkill" target="_blank" rel="noopener">★ Star on GitHub</a>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="intro">
+    <h1>Stop shipping fake LLM leaderboard wins.</h1>
+    <p>Inspect real public benchmark catches below or drag-and-drop your own <strong>CSV, JSONL, Promptfoo JSON, Inspect AI JSON, or SWE-bench results</strong>. Every calculation runs locally in your browser.</p>
+    <div class="preset-bar">
+      <button class="preset active" data-preset="swebench" type="button">SWE-bench Lite (Real · 300 tasks)</button>
+      <button class="preset" data-preset="corebench" type="button">CORE-Bench Repeats (Real · 39×5)</button>
+      <button class="preset" data-preset="judge" type="button">Judge-Switch Illusion (12 tasks)</button>
+    </div>
+  </section>
+
+  <section class="controls-grid">
+    <div class="dropzone" id="dropzone">
+      <h2>Drop your own eval file(s) here</h2>
+      <p>Supports plain <strong>CSV</strong>, <strong>JSONL</strong>, <strong>Promptfoo JSON</strong>, <strong>Inspect AI JSON</strong>, and <strong>SWE-bench <code>results.json</code> / reports</strong> (select 1 or 2 files).</p>
+      <div class="drop-row">
+        <input id="fileInput" type="file" multiple accept=".csv,.json,.jsonl" style="display:none">
+        <button class="btn btn-dark" id="pickBtn" type="button">Choose File(s)</button>
+        <label style="font-size:12.5px;color:#52525b">Total tasks (SWE-bench):
+          <input id="totalTasks" type="number" value="300" min="1" style="width:74px;padding:4px 6px;border:1px solid #e4e4e7;border-radius:6px;margin-left:4px">
+        </label>
+        <button class="btn" id="downloadJsonBtn" type="button">Download follow_up.json</button>
+      </div>
+    </div>
+
+    <div class="budget-box">
+      <h2>Zero-Data Eval Budget Check</h2>
+      <div class="field-grid">
+        <div class="field"><label>Budget (runs/system)</label><input id="bBudget" type="number" value="60" min="4"></div>
+        <div class="field"><label>Task setup cost</label><input id="bSetup" type="number" value="0" min="0"></div>
+        <div class="field"><label>Target pool (T)</label><input id="bTasks" type="number" value="100" min="2"></div>
+        <div class="field"><label>Design</label><select id="bDesign"><option value="nested">Nested runs</option><option value="crossed">Crossed judges</option></select></div>
+      </div>
+      <div class="budget-ans skip" id="budgetAnswer"></div>
+    </div>
+  </section>
+
+  <div class="err-box" id="errBox"></div>
+  <div id="dashboard"></div>
+
+  <div class="cmd-bar">
+    <div><span style="color:#a1a1aa">Reproduce via CLI: </span><code id="cliCmd"></code></div>
+    <button class="btn btn-dark" id="copyCliBtn" type="button">Copy CLI</button>
+  </div>
+</main>
+
+<footer>
+  MIT License · <a href="https://github.com/ToadPresident/EvalSkill" target="_blank" rel="noopener">ToadPresident/EvalSkill</a> · Works in Claude Code, Codex, Cursor, Gemini CLI, GitHub Copilot, OpenCode, and GitHub Actions.
+</footer>
+
+<script>
+const PRESETS = {
+  swebench: {
+    cli: 'evalskill check "codefuse-cgm=https://raw.githubusercontent.com/SWE-bench/experiments/main/evaluation/lite/20250310_codefuse-cgm/results/results.json" "sweagent-claude3.7=https://raw.githubusercontent.com/SWE-bench/experiments/main/evaluation/lite/20250226_sweagent_claude-3-7-sonnet-20250219/results/results.json" --total-tasks 300 --fail-on critical',
+    report: {
+      meta: { benchmark: "SWE-bench Lite (Official Public Submissions)", left: "codefuse-cgm", right: "sweagent-claude3.7", summary: "300/300 tasks · Source: github.com/SWE-bench/experiments" },
+      counts: { critical: 1, warning: 0, pass: 1 },
+      verdict: "Surface leaderboard claims -4.00 pp (44.00% vs 48.00%), but preserving 29 no_logs tasks as ungraded yields exact completion bounds of [-4.00, +5.67] pp — crossing 0 (winner unresolved).",
+      kpis: [
+        { label: "Surface Gap (0-filled)", value: "-4.00 pp", note: "44.00% vs 48.00%", tone: "danger" },
+        { label: "Exact Bounds / Reality", value: "[-4.00, +5.67] pp", note: "29 no_logs preserved", tone: "danger" },
+        { label: "Matched Tasks", value: "300/300", note: "100.0% paired", tone: "ok" },
+        { label: "Follow-Up Tasks", value: "29", note: "Exact instance IDs", tone: "warn" },
+      ],
+      gapChart: {
+        left: "codefuse-cgm", right: "sweagent-claude3.7", unit: "pp",
+        caption: "Gap = codefuse-cgm minus sweagent-claude3.7 in percentage points across 300 SWE-bench Lite tasks.",
+        rows: [
+          { label: "Surface (no_logs = 0)", sub: "Naive leaderboard", low: -4.0, high: -4.0, display: "-4.00 pp", tone: "danger" },
+          { label: "Exact Completion Bounds", sub: "29 no_logs preserved", low: -4.0, high: 5.67, display: "[-4.00, +5.67] pp", tone: "danger" },
+        ]
+      },
+      breakdown: [
+        { label: "Both pass", count: 113, color: "#10b981" },
+        { label: "codefuse-cgm leads", count: 19, color: "#2563eb" },
+        { label: "sweagent leads", count: 21, color: "#8b5cf6" },
+        { label: "Both fail", count: 118, color: "#a1a1aa" },
+        { label: "Ungraded (no_logs)", count: 29, color: "#f59e0b" },
+      ],
+      findings: [
+        {
+          rule_id: "E001", severity: "critical",
+          title: "Missing-grade illusion: treating 29 no_logs tasks as 0 fakes a decisive winner",
+          detail: "Scoring 29 ungraded attempts (no_logs=29) as 0 gives sweagent-claude3.7 a +4.00 pp lead (44.00% vs 48.00%). Keeping them ungraded yields exact completion bounds of [-4.00, +5.67] pp, which cross 0 — the ranking is unresolved.",
+          sample_ids: ["astropy__astropy-14182","astropy__astropy-14995","django__django-10924","django__django-11039","django__django-11910","django__django-12113","django__django-12286","django__django-12747","django__django-12915","django__django-13028"],
+          total_ids: 29,
+          action: "Inspect or rerun the 29 ungraded task IDs instead of silently scoring missing logs as failures."
+        },
+        {
+          rule_id: "P001", severity: "pass",
+          title: "Matched task denominator verified",
+          detail: "All 300/300 SWE-bench Lite tasks are paired across both submissions."
+        }
+      ],
+      follow_up_ids: ["astropy__astropy-14182","astropy__astropy-14995","django__django-10924","django__django-11039","django__django-11910","django__django-12113","django__django-12286","django__django-12747","django__django-12915","django__django-13028"]
+    }
+  },
+  corebench: {
+    cli: 'evalskill check https://raw.githubusercontent.com/nnadgi01/corebench-analysis/main/data/runs.csv --condition reliability --left "codex|gpt-5|reasoning_effort=medium" --right "codex|gpt-5.3-codex|reasoning_effort=medium"',
+    report: {
+      meta: { benchmark: "CORE-Bench (Official Public Reliability Runs)", left: "codex · gpt-5", right: "codex · gpt-5.3-codex", summary: "Split: reliability · 39 tasks × 5 repeats · Source: nnadgi01/corebench-analysis" },
+      counts: { critical: 0, warning: 3, pass: 1 },
+      verdict: "pass@5 and pass^5 crown opposite winners on the exact same 39 tasks: gpt-5 leads pass@5 (+2.56 pp, 100.0% vs 97.4%), while gpt-5.3-codex leads pass^5 (-12.82 pp, 89.7% vs 76.9%).",
+      kpis: [
+        { label: "pass@5 Gap (any)", value: "+2.56 pp", note: "100.00% vs 97.44%", tone: "warn" },
+        { label: "pass^5 Gap (all)", value: "-12.82 pp", note: "76.92% vs 89.74%", tone: "danger" },
+        { label: "Row CI Shrinkage", value: "-33%", note: "Pseudoreplication bias", tone: "warn" },
+        { label: "Ceiling Saturation", value: "3 / 7", note: "Configs >= 95%", tone: "warn" },
+      ],
+      gapChart: {
+        left: "codex · gpt-5", right: "codex · gpt-5.3-codex", unit: "pp",
+        caption: "Gap = gpt-5 minus gpt-5.3-codex (95% paired task-cluster bootstrap intervals across 39 tasks).",
+        rows: [
+          { label: "One attempt (pass@1)", sub: "95% paired task CI", low: -9.74, high: 4.10, point: -3.08, display: "-3.08 pp", tone: "neutral" },
+          { label: "pass@5 (any of 5)", sub: "Best-of-5 capability", low: 0.0, high: 7.69, point: 2.56, display: "+2.56 pp", tone: "warn" },
+          { label: "pass^5 (all of 5)", sub: "Consistent reliability", low: -25.64, high: 0.0, point: -12.82, display: "-12.82 pp", tone: "danger" },
+        ]
+      },
+      repeatChart: {
+        left: "codex · gpt-5", right: "codex · gpt-5.3-codex", ks: [1,2,3,4,5],
+        left_any: [91.28, 96.41, 98.46, 99.49, 100.0],
+        right_any: [94.36, 96.41, 97.18, 97.44, 97.44],
+        left_all: [91.28, 85.90, 81.79, 78.97, 76.92],
+        right_all: [94.36, 92.31, 91.03, 90.26, 89.74],
+      },
+      breakdown: [
+        { label: "Both pass (all 5)", count: 28, color: "#10b981" },
+        { label: "gpt-5 higher rate", count: 3, color: "#2563eb" },
+        { label: "gpt-5.3-codex higher", count: 8, color: "#8b5cf6" },
+      ],
+      findings: [
+        { rule_id: "W001", severity: "warning", title: "pass@5 and pass^5 pick opposite winners", detail: "codex|gpt-5 leads on pass@5 (+2.56 pp), whereas codex|gpt-5.3-codex leads on pass^5 (-12.82 pp) on the exact same 39 tasks.", action: "Report both pass@5 and pass^5; state whether deployment needs one lucky try or reliable delivery." },
+        { rule_id: "W003", severity: "warning", title: "Pseudoreplication: naive row-level CI is 33% too narrow", detail: "Treating 195 repeated rows as independent yields a 95% CI of [-7.69, +1.54] pp vs task-clustered [-9.74, +4.10] pp across 39 tasks.", action: "Cluster bootstrap resampling at the task/capsule level rather than over individual repeat rows." },
+        { rule_id: "W004", severity: "warning", title: "Ceiling saturation: 3/7 systems exceed 95% pass rate", detail: "Saturated systems in 'reliability': claude-opus-4-6 (100.0%), opencode|gpt-5.4 (98.5%), codex|gpt-5.4 (95.9%).", action: "Run `evalskill audit irt` on the full model × task matrix to inspect item discrimination." },
+        { rule_id: "P001", severity: "pass", title: "Matched task denominator verified", detail: "39/39 (100.0%) tasks paired with balanced depth k=5 across both configs." }
+      ],
+      follow_up_ids: []
+    }
+  },
+  judge: {
+    cli: "uvx --from git+https://github.com/ToadPresident/EvalSkill evalskill demo --overwrite",
+    report: {
+      meta: { benchmark: "Judge-Switch Illusion (Demo)", left: "Alpha-70B", right: "Beta-70B", summary: "Judge-v1 → Judge-v2 · 12 tasks · scale 1–10" },
+      counts: { critical: 2, warning: 0, pass: 0 },
+      verdict: "Ranking flip is NOT supported by fixed-answer evidence: naive Judge-v2 gap flips to -0.22, fixed-answer gap stays +1.43, and missing/drifted items leave the full 12-task target unresolved.",
+      kpis: [
+        { label: "Naive Judge-v2 Gap", value: "-0.22", note: "n=9 by ID only", tone: "danger" },
+        { label: "Fixed-Answer Gap", value: "+1.43", note: "n=7 hash-matched", tone: "ok" },
+        { label: "Full-Target Bounds", value: "[-2.58, +2.67]", note: "All 12 original tasks", tone: "danger" },
+        { label: "Records to Check", value: "7", note: "4 hash drift · 3 missing", tone: "warn" },
+      ],
+      gapChart: {
+        left: "Alpha-70B", right: "Beta-70B", unit: "pts",
+        caption: "Gap = Alpha-70B minus Beta-70B on the 1–10 scale.",
+        rows: [
+          { label: "Before (Judge-v1)", sub: "n = 9 ID-matched", low: 1.56, high: 1.56, display: "+1.56 pts", tone: "neutral" },
+          { label: "After (Judge-v2 · Naive)", sub: "n = 9 (includes drift)", low: -0.22, high: -0.22, display: "-0.22 pts", tone: "danger" },
+          { label: "After (Fixed answers)", sub: "n = 7 hash-verified", low: 1.43, high: 1.43, display: "+1.43 pts", tone: "ok" },
+          { label: "After (All 12 bounds)", sub: "Exact completion range", low: -2.58, high: 2.67, display: "[-2.58, +2.67]", tone: "danger" },
+        ]
+      },
+      breakdown: [
+        { label: "Fixed-answer verified", count: 7, color: "#10b981" },
+        { label: "Answer hash changed", count: 2, color: "#dc2626" },
+        { label: "Missing / ungraded", count: 3, color: "#f59e0b" },
+      ],
+      findings: [
+        { rule_id: "E002", severity: "critical", title: "Judge-switch illusion: regenerated answers mixed into regrading", detail: "Naive ID-matched gap under Judge-v2 is -0.222 (n=9), but on hash-matched fixed answers (n=7) the gap stays +1.429.", sample_ids: ["task_08","task_11"], total_ids: 2, action: "Rescore the original saved answers under Judge-v2 and verify identical UTF-8 SHA-256 hashes." },
+        { rule_id: "E001", severity: "critical", title: "Missing or drifted original-answer grades leave the new winner unresolved", detail: "Across all 12 items with original answers, Judge-v2's gap lies in [-2.58, +2.67] (crossing 0). Alpha-70B leads iff (missing Alpha sum − missing Beta sum) > 16.00.", sample_ids: ["task_08","task_09","task_10","task_11","task_12"], total_ids: 5, action: "Regrade the 5 unresolved original-answer tasks listed in follow_up.json." }
+      ],
+      follow_up_ids: ["Alpha-70B:task_08","Alpha-70B:task_09","Alpha-70B:task_10","Alpha-70B:task_11","Alpha-70B:task_12","Beta-70B:task_08","Beta-70B:task_11"]
+    }
+  }
+};
+
+let currentReport = PRESETS.swebench.report;
+
+const esc = s => String(s ?? "").replace(/[&<>"]/g, m => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[m]));
+
+function svgGapChart(chart) {
+  const rows = chart.rows, u = chart.unit || "pp";
+  const loAll = Math.min(0, ...rows.map(r => r.low));
+  const hiAll = Math.max(0, ...rows.map(r => r.high));
+  const span = Math.max(hiAll - loAll, 1), pad = span * 0.22;
+  const xmin = loAll - pad, xmax = hiAll + pad;
+  const W = 840, rowH = 54, lm = 225, rm = 155, tm = 40, bm = 40, H = tm + rows.length * rowH + bm, pw = W - lm - rm;
+  const sx = v => lm + (v - xmin) / (xmax - xmin) * pw;
+  const zx = sx(0);
+  const tones = { danger:["#dc2626","#fecaca"], warn:["#d97706","#fde68a"], ok:["#059669","#a7f3d0"], neutral:["#334155","#cbd5e1"] };
+  let s = `<svg viewBox="0 0 ${W} ${H}" class="chart-svg">`;
+  s += `<rect x="${lm}" y="${tm-10}" width="${Math.max(0,zx-lm).toFixed(1)}" height="${rows.length*rowH+14}" fill="#fafafa" rx="6"/>`;
+  s += `<rect x="${zx.toFixed(1)}" y="${tm-10}" width="${Math.max(0,lm+pw-zx).toFixed(1)}" height="${rows.length*rowH+14}" fill="#f8fafc" rx="6"/>`;
+  s += `<text x="${lm+6}" y="20" class="axis-hint">← Favors ${esc(chart.right.slice(0,24))}</text>`;
+  s += `<text x="${lm+pw-6}" y="20" text-anchor="end" class="axis-hint">Favors ${esc(chart.left.slice(0,24))} →</text>`;
+  s += `<line x1="${zx.toFixed(1)}" y1="${tm-12}" x2="${zx.toFixed(1)}" y2="${H-bm+6}" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="4 4"/>`;
+  s += `<text x="${zx.toFixed(1)}" y="${H-14}" text-anchor="middle" class="axis-tick">0 ${esc(u)} (tie)</text>`;
+  s += `<text x="${lm}" y="${H-14}" class="axis-tick">${xmin >= 0 ? "+" : ""}${xmin.toFixed(1)} ${esc(u)}</text>`;
+  s += `<text x="${lm+pw}" y="${H-14}" text-anchor="end" class="axis-tick">${xmax >= 0 ? "+" : ""}${xmax.toFixed(1)} ${esc(u)}</text>`;
+  rows.forEach((r, i) => {
+    const cy = tm + i * rowH + rowH / 2, [st, fl] = tones[r.tone || "neutral"], x1 = sx(r.low), x2 = sx(r.high);
+    s += `<text x="${lm-14}" y="${cy-4}" text-anchor="end" class="row-label">${esc(r.label)}</text>`;
+    if (r.sub) s += `<text x="${lm-14}" y="${cy+12}" text-anchor="end" class="row-sub">${esc(r.sub)}</text>`;
+    if (Math.abs(x2 - x1) < 2) {
+      s += `<circle cx="${x1.toFixed(1)}" cy="${cy.toFixed(1)}" r="6.5" fill="${st}" stroke="#fff" stroke-width="2"/>`;
+    } else {
+      s += `<rect x="${Math.min(x1,x2).toFixed(1)}" y="${(cy-7).toFixed(1)}" width="${Math.max(4,Math.abs(x2-x1)).toFixed(1)}" height="14" rx="7" fill="${fl}" stroke="${st}" stroke-width="2"/>`;
+      s += `<circle cx="${x1.toFixed(1)}" cy="${cy.toFixed(1)}" r="4" fill="${st}"/><circle cx="${x2.toFixed(1)}" cy="${cy.toFixed(1)}" r="4" fill="${st}"/>`;
+    }
+    if (r.point !== undefined) s += `<circle cx="${sx(r.point).toFixed(1)}" cy="${cy.toFixed(1)}" r="5" fill="${st}" stroke="#fff" stroke-width="1.5"/>`;
+    s += `<text x="${lm+pw+14}" y="${cy+4}" class="val-label" fill="${st}">${esc(r.display)}</text>`;
+  });
+  return s + "</svg>";
+}
+
+function svgRepeatChart(chart) {
+  const ks = chart.ks, W = 840, H = 280, lm = 60, rm = 74, tm = 24, bm = 40, pw = W - lm - rm, ph = H - tm - bm;
+  const series = [
+    [`${chart.left} · pass@k (any)`, chart.left_any, "#2563eb", "6 4"],
+    [`${chart.right} · pass@k (any)`, chart.right_any, "#dc2626", "6 4"],
+    [`${chart.left} · pass^k (all)`, chart.left_all, "#1d4ed8", ""],
+    [`${chart.right} · pass^k (all)`, chart.right_all, "#b91c1c", ""],
+  ];
+  const allV = series.flatMap(x => x[1]);
+  const ymin = Math.max(0, Math.floor((Math.min(...allV) - 8) / 10) * 10), ymax = 100;
+  const sx = i => ks.length === 1 ? lm + pw / 2 : lm + i / (ks.length - 1) * pw;
+  const sy = v => tm + (ymax - v) / Math.max(ymax - ymin, 10) * ph;
+  let s = `<svg viewBox="0 0 ${W} ${H}" class="chart-svg">`;
+  for (let i = 0; i <= 4; i++) {
+    const val = ymin + (ymax - ymin) * i / 4, y = sy(val);
+    s += `<line x1="${lm}" y1="${y.toFixed(1)}" x2="${lm+pw}" y2="${y.toFixed(1)}" stroke="#e4e4e7"/>`;
+    s += `<text x="${lm-10}" y="${(y+4).toFixed(1)}" text-anchor="end" class="axis-tick">${val.toFixed(0)}%</text>`;
+  }
+  ks.forEach((k, i) => s += `<text x="${sx(i).toFixed(1)}" y="${H-14}" text-anchor="middle" class="axis-tick">k = ${k}</text>`);
+  const ends = [];
+  series.forEach(([label, vals, color, dash]) => {
+    const d = vals.map((v, i) => `${i===0?"M":"L"} ${sx(i).toFixed(1)} ${sy(v).toFixed(1)}`).join(" ");
+    s += `<path d="${d}" fill="none" stroke="${color}" stroke-width="2.8" ${dash ? `stroke-dasharray="${dash}"` : ""} stroke-linecap="round"/>`;
+    vals.forEach((v, i) => s += `<circle cx="${sx(i).toFixed(1)}" cy="${sy(v).toFixed(1)}" r="4.5" fill="${color}" stroke="#fff" stroke-width="1.5"/>`);
+    const lastV = vals[vals.length - 1];
+    ends.push({ y: sy(lastV), text: `${lastV.toFixed(1)}%`, color, x: sx(vals.length - 1) + 10 });
+  });
+  ends.sort((a,b) => a.y - b.y);
+  let lastY = -1e9;
+  ends.forEach(e => { const y = Math.max(e.y, lastY + 15); lastY = y; s += `<text x="${e.x.toFixed(1)}" y="${(y+4).toFixed(1)}" class="val-small" fill="${e.color}">${e.text}</text>`; });
+  s += "</svg><div class='legend-flex'>" + series.map(([l,,c,d]) => `<span class="leg-item"><span class="leg-line" style="border-top:3px ${d?"dashed":"solid"} ${c}"></span>${esc(l)}</span>`).join("") + "</div>";
+  return s;
+}
+
+function svgBreakdown(segs) {
+  const active = segs.filter(x => x.count > 0), tot = active.reduce((a,b) => a + b.count, 0) || 1;
+  let cur = 0, s = `<svg viewBox="0 0 840 28" class="chart-svg">`;
+  active.forEach((seg, i) => {
+    const w = 840 * seg.count / tot;
+    s += `<rect x="${cur.toFixed(1)}" y="2" width="${Math.max(2,w).toFixed(1)}" height="24" fill="${seg.color}" rx="${(i===0||i===active.length-1)?6:0}"/>`;
+    cur += w;
+  });
+  return s + "</svg><div class='legend-flex'>" + active.map(seg => `<span class="leg-item"><span class="leg-swatch" style="background:${seg.color}"></span>${esc(seg.label)}: <strong>${seg.count}</strong> (${(100*seg.count/tot).toFixed(1)}%)</span>`).join("") + "</div>";
+}
+
+function renderReport(report, cliText) {
+  currentReport = report;
+  document.getElementById("cliCmd").textContent = cliText || "evalskill check <your_file> --fail-on critical";
+  const c = report.counts, cls = c.critical ? "crit" : (c.warning ? "warn" : "ok");
+  const stText = c.critical ? `${c.critical} CRITICAL · ${c.warning} WARNING` : (c.warning ? `${c.warning} WARNING · ${c.pass} PASSED` : `ALL ${c.pass} CHECKS PASSED`);
+  let html = `
+    <section class="report-hero">
+      <div class="hero-top">
+        <span style="font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:#a1a1aa;font-weight:700">EvalSkill X-Ray · Deterministic Report</span>
+        <span class="status-badge status-${cls}">${stText}</span>
+      </div>
+      <h2 style="margin:0 0 4px;font-size:24px">${esc(report.meta.benchmark)}</h2>
+      <div style="color:#d4d4d8;font-size:13.5px">${esc(report.meta.left)} vs ${esc(report.meta.right)} · ${esc(report.meta.summary)}</div>
+      <div class="verdict verdict-${cls}">${esc(report.verdict)}</div>
+    </section>
+    <section class="kpis">${report.kpis.map(k => `<div class="kpi"><div class="kpi-label">${esc(k.label)}</div><div class="kpi-val ${esc(k.tone||"")}">${esc(k.value)}</div><div class="kpi-note">${esc(k.note||"")}</div></div>`).join("")}</section>
+  `;
+  if (report.gapChart) html += `<section class="panel"><h2>Surface Leaderboard vs Verified Reality</h2><p class="panel-sub">${esc(report.gapChart.caption||"")}</p>${svgGapChart(report.gapChart)}</section>`;
+  if (report.repeatChart) html += `<section class="panel"><h2>Repeated Delivery: pass@k vs pass^k</h2><p class="panel-sub">Dashed = pass@k (at least one of k). Solid = pass^k (all of k).</p>${svgRepeatChart(report.repeatChart)}</section>`;
+  if (report.breakdown) html += `<section class="panel"><h2>Task Population Breakdown</h2>${svgBreakdown(report.breakdown)}</section>`;
+  html += `<section class="findings">${report.findings.map(f => {
+    const ids = (f.sample_ids && f.sample_ids.length) ? `<div class="id-list"><span>Affected records:</span> ${f.sample_ids.slice(0,10).map(x=>`<code>${esc(x)}</code>`).join("")} ${(f.total_ids||f.sample_ids.length)>10?`<span>+${(f.total_ids||f.sample_ids.length)-10} more</span>`:""}</div>` : "";
+    const fix = f.action ? `<div class="fix"><strong>Recommended fix:</strong> ${esc(f.action)}</div>` : "";
+    return `<article class="finding finding-${f.severity}"><div class="finding-head"><span class="pill pill-${f.severity}">${f.severity.toUpperCase()} · ${esc(f.rule_id)}</span><h3>${esc(f.title)}</h3></div><p>${esc(f.detail)}</p>${ids}${fix}</article>`;
+  }).join("")}</section>`;
+  document.getElementById("dashboard").innerHTML = html;
+}
+
+// Zero-data budget dominance calculator (mirrors design_study.budget_only)
+function updateBudget() {
+  const B = Math.max(2, parseInt(document.getElementById("bBudget").value || "60", 10));
+  const setup = Math.max(0, parseInt(document.getElementById("bSetup").value || "0", 10));
+  const T = Math.max(2, parseInt(document.getElementById("bTasks").value || "100", 10));
+  const design = document.getElementById("bDesign").value;
+  const el = document.getElementById("budgetAnswer");
+  const maxN1 = Math.min(T, Math.floor(B / (setup + 1)));
+  if (design === "nested" && setup === 0 && maxN1 >= 2) {
+    el.className = "budget-ans skip";
+    el.textContent = `Skip the pilot: ${maxN1} tasks × 1 run (cost ${maxN1}) weakly dominates every deeper balanced allocation under zero setup cost.`;
+  } else {
+    const k2 = Math.min(T, Math.floor(B / (setup + 2)));
+    el.className = "budget-ans pilot";
+    el.textContent = `Pilot can help: setup=${setup} creates a trade-off (e.g. ${maxN1}×1 vs ${k2}×2). Run \`evalskill plan allocate pilot.csv --budget ${B} --setup ${setup}\`.`;
+  }
+}
+["bBudget","bSetup","bTasks","bDesign"].forEach(id => document.getElementById(id).addEventListener("input", updateBudget));
+updateBudget();
+
+// Client-side file parsers & deterministic linter
+function parseCSV(text) {
+  const lines = text.trim().split(/\r?\n/).filter(Boolean);
+  const parseLine = l => {
+    const out = []; let cur = "", q = false;
+    for (let i = 0; i < l.length; i++) {
+      const ch = l[i];
+      if (ch === '"' && l[i+1] === '"') { cur += '"'; i++; }
+      else if (ch === '"') q = !q;
+      else if (ch === "," && !q) { out.push(cur); cur = ""; }
+      else cur += ch;
+    }
+    out.push(cur); return out;
+  };
+  const headers = parseLine(lines[0]).map(h => h.trim());
+  return lines.slice(1).map(l => {
+    const vals = parseLine(l), o = {};
+    headers.forEach((h, i) => o[h] = (vals[i] ?? "").trim());
+    return o;
+  });
+}
+
+function parseScoreVal(v, st) {
+  const stL = String(st ?? "").toLowerCase().trim();
+  if (["ungraded","error","infra_error","timeout","missing","skipped","incomplete"].includes(stL)) return null;
+  if (v === null || v === undefined) return null;
+  if (typeof v === "boolean") return v ? 1 : 0;
+  const s = String(v).trim().toLowerCase();
+  if (["","none","null","na","n/a","nan","missing","ungraded","error","timeout"].includes(s)) return null;
+  if (["1","1.0","true","t","yes","pass","passed","correct","c","resolved"].includes(s)) return 1;
+  if (["0","0.0","false","f","no","fail","failed","incorrect","i","unresolved"].includes(s)) return 0;
+  const n = Number(s);
+  return Number.isFinite(n) ? n : null;
+}
+
+function comb(n, k) {
+  if (k < 0 || k > n) return 0;
+  let r = 1;
+  for (let i = 1; i <= Math.min(k, n - k); i++) r = r * (n - i + 1) / i;
+  return r;
+}
+
+async function analyzeFiles(files) {
+  const errBox = document.getElementById("errBox");
+  errBox.style.display = "none";
+  try {
+    const totalTasksInput = parseInt(document.getElementById("totalTasks").value || "300", 10);
+    let rows = [];
+    const sweEntries = [];
+    const fileNames = [];
+    for (const file of files) {
+      fileNames.push(file.name);
+      const text = await file.text();
+      const stem = file.name.replace(/\.[^.]+$/, "");
+      if (file.name.toLowerCase().endsWith(".csv")) {
+        rows.push(...parseCSV(text).map(r => normalizeRow(r, stem)));
+      } else if (file.name.toLowerCase().endsWith(".jsonl")) {
+        rows.push(...text.trim().split(/\r?\n/).filter(Boolean).map(l => normalizeRow(JSON.parse(l), stem)));
+      } else {
+        const obj = JSON.parse(text);
+        if (Array.isArray(obj)) {
+          rows.push(...obj.map(r => normalizeRow(r, stem)));
+        } else if (obj.resolved && (obj.no_logs || obj.no_generation)) {
+          sweEntries.push({ system: stem, resolved: new Set(obj.resolved), no_logs: new Set(obj.no_logs || []), no_gen: new Set(obj.no_generation || []) });
+        } else if (obj.resolved_ids || obj.unresolved_ids || obj.error_ids) {
+          const sys = obj.model_name_or_path || stem;
+          const all = new Set([...(obj.resolved_ids||[]), ...(obj.unresolved_ids||[]), ...(obj.empty_patch_ids||[]), ...(obj.error_ids||[])]);
+          const res = new Set(obj.resolved_ids||[]), err = new Set(obj.error_ids||[]);
+          all.forEach(id => rows.push({ system: sys, item: String(id), score: res.has(id) ? 1 : (err.has(id) ? null : 0) }));
+        } else if (obj.samples && Array.isArray(obj.samples)) {
+          const sys = (obj.eval && obj.eval.model) || stem;
+          obj.samples.forEach((s, idx) => {
+            const scs = s.scores || {}, firstKey = Object.keys(scs)[0];
+            const val = s.error ? null : (firstKey ? parseScoreVal(scs[firstKey]?.value ?? scs[firstKey]) : null);
+            rows.push({ system: sys, item: String(s.id ?? idx), score: val });
+          });
+        } else if (obj.results && (Array.isArray(obj.results) || Array.isArray(obj.results.results))) {
+          const arr = Array.isArray(obj.results) ? obj.results : obj.results.results;
+          arr.forEach((e, idx) => {
+            const sys = (typeof e.provider === "object" ? (e.provider.label || e.provider.id) : e.provider) || stem;
+            const item = e.testCase?.description || `test_${e.testIdx ?? idx}`;
+            const val = (e.error || e.response?.error) ? null : (e.success !== undefined ? (e.success ? 1 : 0) : parseScoreVal(e.score));
+            rows.push({ system: String(sys), item: String(item), score: val });
+          });
+        } else {
+          throw new Error(`Unrecognized JSON structure in ${file.name}`);
+        }
+      }
+    }
+    if (sweEntries.length) {
+      const union = [...new Set(sweEntries.flatMap(e => [...e.resolved, ...e.no_logs, ...e.no_gen]))].sort();
+      const total = Math.max(totalTasksInput || union.length, union.length);
+      const ids = [...union];
+      for (let i = 1; i <= total - union.length; i++) ids.push(`unresolved_${i}`);
+      sweEntries.forEach(e => ids.forEach(id => rows.push({
+        system: e.system, item: id, score: e.resolved.has(id) ? 1 : (e.no_logs.has(id) ? null : 0)
+      })));
+    }
+    if (!rows.length) throw new Error("No evaluation rows found.");
+    const systems = [...new Set(rows.map(r => r.system).filter(Boolean))];
+    if (systems.length < 2) throw new Error(`Need at least 2 systems to compare (found: ${systems.join(", ") || "none"}). Select 2 files or include a system/model column.`);
+    const [leftS, rightS] = systems;
+    const bySys = { [leftS]: {}, [rightS]: {} };
+    rows.forEach(r => {
+      if (r.system === leftS || r.system === rightS) {
+        (bySys[r.system][r.item] ||= []).push(r.score);
+      }
+    });
+    const allItems = [...new Set([...Object.keys(bySys[leftS]), ...Object.keys(bySys[rightS])])].sort();
+    const common = allItems.filter(id => bySys[leftS][id] && bySys[rightS][id]);
+    let zSumL = 0, zSumR = 0, loL = 0, hiL = 0, loR = 0, hiR = 0, nUngraded = 0;
+    const ungradedIds = [];
+    let bothPass = 0, leftWin = 0, rightWin = 0, bothFail = 0, ungradedItems = 0;
+    let minDL = Infinity, maxDL = 0, minDR = Infinity, maxDR = 0;
+    common.forEach(id => {
+      const lv = bySys[leftS][id], rv = bySys[rightS][id];
+      minDL = Math.min(minDL, lv.length); maxDL = Math.max(maxDL, lv.length);
+      minDR = Math.min(minDR, rv.length); maxDR = Math.max(maxDR, rv.length);
+      const lMiss = lv.filter(x => x === null).length, rMiss = rv.filter(x => x === null).length;
+      const lSum = lv.filter(x => x !== null).reduce((a,b)=>a+(b>=0.5?1:0), 0);
+      const rSum = rv.filter(x => x !== null).reduce((a,b)=>a+(b>=0.5?1:0), 0);
+      nUngraded += lMiss + rMiss;
+      if (lMiss || rMiss) { ungradedIds.push(id); ungradedItems++; }
+      else {
+        const lm = lSum / lv.length, rm = rSum / rv.length;
+        if (lm === 1 && rm === 1) bothPass++;
+        else if (lm === 0 && rm === 0) bothFail++;
+        else if (lm >= rm) leftWin++;
+        else rightWin++;
+      }
+      zSumL += lSum / lv.length; zSumR += rSum / rv.length;
+      loL += lSum / lv.length; hiL += (lSum + lMiss) / lv.length;
+      loR += rSum / rv.length; hiR += (rSum + rMiss) / rv.length;
+    });
+    const n = common.length || 1;
+    const zGap = (zSumL - zSumR) / n * 100, bLo = (loL - hiR) / n * 100, bHi = (hiL - loR) / n * 100;
+    const findings = [];
+    const crossesZero = bLo <= 0 && bHi >= 0 && bLo < bHi;
+    if (nUngraded > 0 && crossesZero && Math.abs(zGap) > 1e-6) {
+      findings.push({
+        rule_id: "E001", severity: "critical",
+        title: "Missing-grade illusion: treating ungraded tasks as 0 fakes a decisive winner",
+        detail: `Scoring ${nUngraded} ungraded attempt(s) as 0 gives a ${zGap >= 0 ? "+" : ""}${zGap.toFixed(2)} pp gap. Exact completion bounds are [${bLo.toFixed(2)}, ${bHi.toFixed(2)}] pp — crossing 0.`,
+        sample_ids: ungradedIds, total_ids: ungradedIds.length,
+        action: `Inspect or rerun the ${ungradedIds.length} ungraded task IDs instead of scoring them as zero.`
+      });
+    } else if (nUngraded > 0) {
+      findings.push({ rule_id: "W005", severity: "warning", title: "Ungraded records widen completion bounds", detail: `${nUngraded} ungraded attempt(s) expand the gap to [${bLo.toFixed(2)}, ${bHi.toFixed(2)}] pp.`, sample_ids: ungradedIds, total_ids: ungradedIds.length });
+    }
+    const maxK = Math.min(minDL, minDR, 8);
+    let repeatChart = null;
+    if (maxK >= 2) {
+      const ks = Array.from({length: maxK}, (_, i) => i + 1);
+      const lAny = [], rAny = [], lAll = [], rAll = [];
+      ks.forEach(k => {
+        let la = 0, ra = 0, ll = 0, rl = 0;
+        common.forEach(id => {
+          const lv = bySys[leftS][id].map(x => x === null ? 0 : (x >= 0.5 ? 1 : 0));
+          const rv = bySys[rightS][id].map(x => x === null ? 0 : (x >= 0.5 ? 1 : 0));
+          const sl = lv.reduce((a,b)=>a+b,0), sr = rv.reduce((a,b)=>a+b,0);
+          la += 1 - comb(lv.length - sl, k) / comb(lv.length, k);
+          ra += 1 - comb(rv.length - sr, k) / comb(rv.length, k);
+          ll += comb(sl, k) / comb(lv.length, k);
+          rl += comb(sr, k) / comb(rv.length, k);
+        });
+        lAny.push(100 * la / n); rAny.push(100 * ra / n); lAll.push(100 * ll / n); rAll.push(100 * rl / n);
+      });
+      repeatChart = { left: leftS, right: rightS, ks, left_any: lAny, right_any: rAny, left_all: lAll, right_all: rAll };
+      const anyGap = lAny[maxK-1] - rAny[maxK-1], allGap = lAll[maxK-1] - rAll[maxK-1];
+      if (anyGap * allGap < 0) {
+        findings.push({ rule_id: "W001", severity: "warning", title: `pass@${maxK} and pass^${maxK} pick opposite winners`, detail: `Gap at pass@${maxK} is ${anyGap>=0?"+":""}${anyGap.toFixed(2)} pp vs pass^${maxK} at ${allGap>=0?"+":""}${allGap.toFixed(2)} pp.`, action: "Report both pass@k and pass^k." });
+      }
+      if (minDL !== minDR || maxDL !== maxDR) {
+        findings.push({ rule_id: "W002", severity: "warning", title: "Unequal trial counts per task", detail: `${leftS} has ${minDL}–${maxDL} attempts/task vs ${rightS} with ${minDR}–${maxDR}. Matched at k <= ${maxK}.` });
+      }
+    }
+    if (common.length / allItems.length < 0.8) {
+      findings.push({ rule_id: "E004", severity: "critical", title: "Mismatched denominators (<80% paired overlap)", detail: `Only ${common.length}/${allItems.length} tasks appear on both sides.` });
+    } else {
+      findings.push({ rule_id: "P001", severity: "pass", title: "Matched task denominator verified", detail: `${common.length}/${allItems.length} tasks paired across both systems.` });
+    }
+    const counts = { critical: findings.filter(f=>f.severity==="critical").length, warning: findings.filter(f=>f.severity==="warning").length, pass: findings.filter(f=>f.severity==="pass").length };
+    renderReport({
+      meta: { benchmark: fileNames.join(" vs "), left: leftS, right: rightS, summary: `${common.length}/${allItems.length} matched tasks · client-side scan` },
+      counts,
+      verdict: findings[0].title + " — " + findings[0].detail,
+      kpis: [
+        { label: "Surface Gap (0-filled)", value: `${zGap>=0?"+":""}${zGap.toFixed(2)} pp`, note: `${(100*zSumL/n).toFixed(1)}% vs ${(100*zSumR/n).toFixed(1)}%`, tone: crossesZero ? "danger" : "" },
+        { label: "Exact Bounds", value: Math.abs(bLo-bHi)<1e-6 ? `${bLo>=0?"+":""}${bLo.toFixed(2)} pp` : `[${bLo.toFixed(2)}, ${bHi.toFixed(2)}] pp`, note: `${nUngraded} ungraded preserved`, tone: crossesZero ? "danger" : "ok" },
+        { label: "Matched Tasks", value: `${common.length}/${allItems.length}`, note: `max common k=${maxK}`, tone: "ok" },
+        { label: "Follow-Up Tasks", value: String(ungradedIds.length), note: "Ungraded records", tone: ungradedIds.length ? "warn" : "ok" },
+      ],
+      gapChart: {
+        left: leftS, right: rightS, unit: "pp", caption: `Gap = ${leftS} minus ${rightS} in percentage points.`,
+        rows: [
+          { label: "Surface (ungraded = 0)", sub: "Naive average", low: zGap, high: zGap, display: `${zGap>=0?"+":""}${zGap.toFixed(2)} pp`, tone: crossesZero ? "danger" : "neutral" },
+          { label: "Exact Completion Bounds", sub: `${nUngraded} ungraded preserved`, low: bLo, high: bHi, display: Math.abs(bLo-bHi)<1e-6 ? `${bLo>=0?"+":""}${bLo.toFixed(2)} pp` : `[${bLo.toFixed(2)}, ${bHi.toFixed(2)}] pp`, tone: crossesZero ? "danger" : "ok" },
+        ]
+      },
+      repeatChart,
+      breakdown: [
+        { label: "Both pass", count: bothPass, color: "#10b981" },
+        { label: `${leftS.slice(0,18)} leads`, count: leftWin, color: "#2563eb" },
+        { label: `${rightS.slice(0,18)} leads`, count: rightWin, color: "#8b5cf6" },
+        { label: "Both fail", count: bothFail, color: "#a1a1aa" },
+        { label: "Ungraded", count: ungradedItems, color: "#f59e0b" },
+      ],
+      findings,
+      follow_up_ids: ungradedIds
+    }, `evalskill check ${fileNames.join(" ")} --fail-on critical`);
+    document.querySelectorAll(".preset").forEach(b => b.classList.remove("active"));
+  } catch (err) {
+    errBox.textContent = "Could not parse input: " + err.message;
+    errBox.style.display = "block";
+  }
+}
+
+function normalizeRow(r, fallbackSys) {
+  const pick = keys => { for (const k of keys) { for (const rk of Object.keys(r)) if (rk.toLowerCase() === k) return r[rk]; } return undefined; };
+  const sys = pick(["system","system_id","config_label","model","model_name","agent","provider"]) || fallbackSys;
+  const item = pick(["item","item_id","capsule_id","task","task_id","instance_id","question_id","doc_id","id"]);
+  const rawScore = pick(["score","successful","passed","pass","success","resolved","correct","reward","exact_match","acc","value"]);
+  const status = pick(["status","state"]);
+  return { system: String(sys), item: String(item ?? ""), score: parseScoreVal(rawScore, status) };
+}
+
+document.querySelectorAll(".preset").forEach(btn => btn.addEventListener("click", () => {
+  document.querySelectorAll(".preset").forEach(b => b.classList.remove("active"));
+  btn.classList.add("active");
+  const p = PRESETS[btn.dataset.preset];
+  renderReport(p.report, p.cli);
+}));
+
+const dz = document.getElementById("dropzone"), fi = document.getElementById("fileInput");
+document.getElementById("pickBtn").addEventListener("click", e => { e.stopPropagation(); fi.click(); });
+dz.addEventListener("click", e => { if (e.target.tagName !== "INPUT" && e.target.tagName !== "BUTTON") fi.click(); });
+fi.addEventListener("change", () => { if (fi.files.length) analyzeFiles(fi.files); });
+dz.addEventListener("dragover", e => { e.preventDefault(); dz.classList.add("drag"); });
+dz.addEventListener("dragleave", () => dz.classList.remove("drag"));
+dz.addEventListener("drop", e => { e.preventDefault(); dz.classList.remove("drag"); if (e.dataTransfer.files.length) analyzeFiles(e.dataTransfer.files); });
+
+document.getElementById("copySkillBtn").addEventListener("click", async e => {
+  await navigator.clipboard.writeText("npx skills add ToadPresident/EvalSkill --skill benchmark-doctor");
+  e.target.textContent = "Copied!"; setTimeout(() => e.target.textContent = "Copy Agent Skill Install", 1600);
+});
+document.getElementById("copyCliBtn").addEventListener("click", async e => {
+  await navigator.clipboard.writeText(document.getElementById("cliCmd").textContent);
+  e.target.textContent = "Copied!"; setTimeout(() => e.target.textContent = "Copy CLI", 1600);
+});
+document.getElementById("downloadJsonBtn").addEventListener("click", () => {
+  const blob = new Blob([JSON.stringify({ benchmark: currentReport.meta.benchmark, follow_up_ids: currentReport.follow_up_ids || [] }, null, 2)], { type: "application/json" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "follow_up.json"; a.click();
+});
+
+renderReport(PRESETS.swebench.report, PRESETS.swebench.cli);
+</script>
+</body>
+</html>

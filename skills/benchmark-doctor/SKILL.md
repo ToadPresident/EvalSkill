@@ -1,8 +1,8 @@
 ---
 name: benchmark-doctor
-description: Lint and X-Ray LLM benchmark logs in one command to catch fake leaderboard wins—missing/error grades scored as zero, judge-switch answer drift, benchmark release diffs, unequal pass@k vs pass^k flips, pseudoreplication, ceiling saturation, and step-cap reversals. Works directly on CSV, JSONL, SWE-bench, Inspect AI, and lm-eval logs.
+description: Lint and X-Ray LLM benchmark logs in one command to catch fake leaderboard wins—missing/error grades scored as zero, judge-switch answer drift, benchmark release diffs, unequal pass@k vs pass^k flips, pseudoreplication, ceiling saturation, and step-cap reversals. Works directly on CSV, JSONL, SWE-bench, Promptfoo, Inspect AI (.eval/.json), and lm-eval logs.
 metadata:
-  version: "6.1.0"
+  version: "6.2.0"
   compatibility: Any Agent Skills host (Claude Code, Codex, Cursor, Gemini CLI, Copilot, OpenCode). Requires Python 3.10+. Repeat comparisons require jsonschema>=4.18; check/judge/version/budget/cost diagnostics run on the Python standard library alone.
 ---
 
@@ -34,7 +34,14 @@ It auto-detects the format and structure, runs every applicable deterministic ru
 | Single-run cost cap, paired grader flags, or marginal totals | `python3 scripts/matched_records.py cost\|flags\|bounds ...` |
 | Convert Inspect AI, lm-eval, or SWE-bench reports to CSV | `python3 scripts/quick_doctor.py convert <logs...> -o normalized.csv` |
 
-`quick_doctor.py` accepts plain CSV, JSONL, JSON, **SWE-bench** reports & official `results.json` (`--total-tasks 300` for Lite), **Inspect AI** logs, and **lm-evaluation-harness** logs. Label separate files or URLs with `modelA=pathA.json modelB=pathB.json`. If response text is provided without `output_sha256`, it hashes UTF-8 response bytes automatically.
+`quick_doctor.py` accepts plain CSV, JSONL, JSON, **SWE-bench** reports & official `results.json` (`--total-tasks 300` for Lite), **Promptfoo** JSON outputs, **Inspect AI** `.eval` archives and `.json` logs, **Langfuse** CSV exports, and **lm-evaluation-harness** logs. Label separate files or URLs with `modelA=pathA.json modelB=pathB.json`. If response text is provided without `output_sha256`, it hashes UTF-8 response bytes automatically.
+
+## Pre-Publish Reviewer Defense Mode
+
+When a user says *"grill my eval"*, *"check this table before I publish"*, or *"prepare a reviewer defense"*:
+1. Run `quick_doctor.py check <logs...> -o <out_dir> --overwrite` first so every critique is backed by exact executed numbers.
+2. Challenge the draft claim on 4 concrete points: (a) missing/timeout/error denominator, (b) answer-hash identity if judges changed, (c) `pass@k` vs `pass^k` / unequal trial depth, and (d) task-clustered vs row-level confidence intervals.
+3. Deliver a concise **Method Disclosure Box** (3–5 sentences) the author can paste directly into their paper appendix, blog footnote, or model card.
 
 ## Core measurement guardrails
 

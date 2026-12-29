@@ -416,8 +416,72 @@ footer{{text-align:center;font-size:12.5px;color:var(--muted);padding:4px 0 8px}
   {"".join(charts_html)}
   <section class="findings">{"".join(findings_html)}</section>
   {table_html}
-  <footer>Deterministic check · Source: {escape(meta["source"])} · Verified by EvalSkill v6.1</footer>
+  <footer>Deterministic check · Source: {escape(meta["source"])} · Verified by EvalSkill v6.2</footer>
 </main>
 </body>
 </html>
 """
+
+
+def render_pr_comment(report: dict[str, Any]) -> str:
+    """Render a compact, high-signal Markdown report designed for GitHub PR comments & Step Summaries."""
+    meta = report["meta"]
+    counts = report["counts"]
+    if counts["critical"] > 0:
+        icon, state = "🔴", f"**FAIL** ({counts['critical']} critical, {counts['warning']} warning)"
+    elif counts["warning"] > 0:
+        icon, state = "🟡", f"**WARN** ({counts['warning']} warning, {counts['pass']} passed)"
+    else:
+        icon, state = "🟢", f"**PASS** ({counts['pass']} checks passed)"
+
+    lines = [
+        "<!-- evalskill-xray -->",
+        f"## {icon} EvalSkill X-Ray · {meta['benchmark']}",
+        "",
+        f"**Status:** {state}  ",
+        f"**Comparison:** `{meta['left']}` vs `{meta['right']}` · {meta['summary_line']}",
+        "",
+        f"> {report['verdict']}",
+        "",
+    ]
+
+    if report.get("kpis"):
+        lines.append("| Metric | Value | Note |")
+        lines.append("|:---|---:|:---|")
+        for k in report["kpis"]:
+            lines.append(f"| {k['label']} | **{k['value']}** | {k.get('note', '')} |")
+        lines.append("")
+
+    lines.append("### Findings")
+    lines.append("")
+    sev_icon = {"critical": "🔴 CRITICAL", "warning": "🟡 WARNING", "info": "🔵 INFO", "pass": "🟢 PASS"}
+    for f in report["findings"]:
+        badge = sev_icon.get(f["severity"], f["severity"].upper())
+        lines.append(f"- {badge} **`[{f['rule_id']}]`** **{f['title']}**  ")
+        lines.append(f"  {f['detail']}")
+        if f.get("action"):
+            lines.append(f"  *Fix:* {f['action']}")
+
+    if report.get("table"):
+        t = report["table"]
+        lines.extend(["", f"### {t['title']}", ""])
+        lines.append("| " + " | ".join(str(h) for h in t["headers"]) + " |")
+        lines.append("|:---|" + "---:|" * (len(t["headers"]) - 1))
+        for row in t["rows"]:
+            lines.append("| " + " | ".join(str(c) for c in row) + " |")
+
+    follow = report.get("follow_up_ids") or []
+    if follow:
+        preview = ", ".join(f"`{x}`" for x in follow[:25])
+        extra = f" *(+{len(follow) - 25} more in `follow_up.json`)*" if len(follow) > 25 else ""
+        lines.extend([
+            "",
+            f"<details><summary><b>Follow-up task IDs ({len(follow)})</b></summary>",
+            "",
+            f"{preview}{extra}",
+            "",
+            "</details>",
+        ])
+
+    lines.extend(["", f"<sub>Generated deterministically by [EvalSkill](https://github.com/ToadPresident/EvalSkill) · Source: `{meta['source']}`</sub>", ""])
+    return "\n".join(lines)

@@ -206,6 +206,50 @@ def test_evalskill_check_linter_rules_ci_gate_and_swebench_results(tmp_path):
     assert {"W004", "W006"} <= w_rules
 
 
+def test_promptfoo_json_inspect_eval_zip_pr_comment_and_action_yaml(tmp_path):
+    import zipfile
+    import yaml
+
+    # 1. Promptfoo nested results.results[] JSON with an errored cell preserved as ungraded
+    pf = tmp_path / "promptfoo_out.json"
+    pf.write_text(json.dumps({
+        "config": {"description": "support_qa"},
+        "results": {
+            "results": [
+                {"provider": {"id": "openai:gpt-5"}, "testIdx": 0, "success": True, "response": {"output": "A0"}},
+                {"provider": {"id": "openai:gpt-5"}, "testIdx": 1, "error": "rate_limit", "response": {"output": ""}},
+                {"provider": {"id": "anthropic:claude"}, "testIdx": 0, "success": True, "response": {"output": "B0"}},
+                {"provider": {"id": "anthropic:claude"}, "testIdx": 1, "success": True, "response": {"output": "B1"}},
+            ]
+        },
+    }), encoding="utf-8")
+    out_pf = tmp_path / "xray_pf"
+    rc = cli.main(["check", str(pf), "--fail-on", "critical", "--no-color", "-o", str(out_pf)])
+    assert rc == 2  # E001 triggered because 1 errored cell makes 50% vs 100% actually [50%, 100%] vs 100%
+    pr_md = (out_pf / "pr_comment.md").read_text(encoding="utf-8")
+    assert "<!-- evalskill-xray -->" in pr_md and "E001" in pr_md
+
+    # 2. Native Inspect AI .eval ZIP archive
+    eval_zip = tmp_path / "run.eval"
+    with zipfile.ZipFile(eval_zip, "w") as zf:
+        zf.writestr("header.json", json.dumps({"eval": {"model": "Model-Z", "task": "math_check"}}))
+        zf.writestr("samples/1_epoch_1.json", json.dumps({
+            "id": "p1", "epoch": 1, "scores": {"acc": {"value": "C"}}, "output": {"completion": "42"},
+        }))
+        zf.writestr("samples/2_epoch_1.json", json.dumps({
+            "id": "p2", "epoch": 1, "scores": {}, "error": "timeout", "output": {"completion": ""},
+        }))
+    rows, meta = adapters.load_records([eval_zip])
+    assert meta["formats"] == ["inspect-eval"]
+    assert len(rows) == 2 and rows[0]["score"] == 1 and rows[1]["score"] is None and rows[1]["status"] == "ungraded"
+
+    # 3. Validate composite action.yml syntax and required sections
+    action = yaml.safe_load((REPO / "action.yml").read_text(encoding="utf-8"))
+    assert action["runs"]["using"] == "composite"
+    assert "inputs" in action["inputs"] and "fail-on" in action["inputs"]
+    assert (REPO / "site" / "index.html").exists()
+
+
 def test_standalone_skill_scripts_run_without_evalskill_package(tmp_path):
     # Run quick_doctor.py check + judge and quick_plan.py with -I (isolated from site-packages/repo root)
     out_chk = tmp_path / "standalone_check"

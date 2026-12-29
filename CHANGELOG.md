@@ -1,5 +1,16 @@
 # Changelog
 
+## 6.2.0 - 2026-12-29
+
+Added ecosystem CI integration, browser playground, major eval-framework adapters, and full-leaderboard audit case study.
+
+### Added
+- **Composite GitHub Action (`action.yml`)**: Drop-in CI gate with sticky PR comments (`pr_comment.md` + `<!-- evalskill-xray -->`), `$GITHUB_STEP_SUMMARY` integration, and structured severity outputs.
+- **Zero-upload Browser X-Ray Playground (`site/index.html` + GitHub Pages workflow)**: Client-side drag-and-drop CSV/JSONL/Promptfoo/Inspect/SWE-bench linter, interactive SVG charts, 3 live presets, and zero-data budget dominance calculator.
+- **Promptfoo JSON & Inspect AI `.eval` ZIP adapters (`evalskill/adapters.py`)**: Native support for Promptfoo JSON exports, Inspect AI `.eval` archives (`header.json` + `samples/*.json`), and Langfuse CSV columns.
+- **Pre-Publish Reviewer Defense Mode** inside `skills/benchmark-doctor/SKILL.md`.
+- **Full 84-submission SWE-bench Lite missing-log audit (`docs/studies/swebench_lite_audit.md`)** with visual chart (`docs/assets/swebench-lite-84-audit.png`).
+
 ## 6.1.0 - 2026-12-29
 
 Turned EvalSkill into a one-command **LLM Benchmark Linter & X-Ray** (`evalskill check`) with inline-SVG visual diagnostics and live real-benchmark adapters.

@@ -5,9 +5,15 @@
 **The deterministic linter & X-Ray for AI benchmarks—catch missing-grade illusions, judge drift, `pass@k` vs `pass^k` flips, pseudoreplication, and wasted eval budgets in one command or straight inside your coding agent.**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-18181b.svg)](LICENSE)
-[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-2563eb.svg)](pyproject.toml)
-[![Agent Skills](https://img.shields.io/badge/Agent_Skills-3_skills-059669.svg)](#coding-agent-skills)
+[![Live Playground](https://img.shields.io/badge/Live_Playground-Try_in_Browser-2563eb.svg)](https://toadpresident.github.io/EvalSkill/)
+[![GitHub Action](https://img.shields.io/badge/GitHub_Action-CI_Gate-059669.svg)](#github-action-ci-gate--pr-comments)
+[![Agent Skills](https://img.shields.io/badge/Agent_Skills-3_skills-18181b.svg)](#coding-agent-skills)
 [![CI](https://github.com/ToadPresident/EvalSkill/actions/workflows/check.yml/badge.svg)](https://github.com/ToadPresident/EvalSkill/actions/workflows/check.yml)
+
+<p align="center">
+  <a href="https://toadpresident.github.io/EvalSkill/"><b>Try the zero-upload Browser Playground →</b></a> &nbsp;·&nbsp;
+  <a href="docs/studies/swebench_lite_audit.md"><b>Read the 84-submission SWE-bench Lite Audit →</b></a>
+</p>
 
 <p align="center">
   <img src="docs/assets/hero-terminal-xray.png" alt="evalskill check catching a missing-grade ranking illusion on official SWE-bench Lite submissions" width="900">
@@ -52,6 +58,17 @@ evalskill check \
 <p align="center">
   <img src="docs/assets/xray-swebench-lite.png" alt="EvalSkill X-Ray visual HTML report on real official SWE-bench Lite submissions showing E001 missing-grade bounds" width="880">
 </p>
+
+<details>
+<summary><b>Full-Leaderboard Audit: 16/84 official SWE-bench Lite submissions have <code>no_logs &gt; 0</code> (10.6% of adjacent ranks ambiguous)</b></summary>
+
+We scanned all **84/84** official submissions in [`SWE-bench/experiments/evaluation/lite`](https://github.com/SWE-bench/experiments/tree/main/evaluation/lite): **16/84 (19.0%)** contain missing container logs (`no_logs > 0`, up to 42 tasks / +14.0 pp), leaving **7/66 (10.6%)** adjacent strictly ranked pairs and **95/3,468** overall pairs unresolved under exact completion bounds. Read the full breakdown in [`docs/studies/swebench_lite_audit.md`](docs/studies/swebench_lite_audit.md).
+
+<p align="center">
+  <img src="docs/assets/swebench-lite-84-audit.png" alt="Full audit of 84 official SWE-bench Lite submissions showing missing-log uncertainty intervals" width="880">
+</p>
+
+</details>
 
 ### 2. Official CORE-Bench Reliability Runs: `pass@5` and `pass^5` crown opposite frontier models + 33% CI shrinkage
 
@@ -117,10 +134,27 @@ Every check uses exact finite-sample combinatorics, SHA-256 content hashes, or t
 
 Pass local files or `label=https://...` URLs with no hand-written JSON manifests:
 
-- **Plain CSV / JSONL / JSON** — auto-maps common column aliases (`model`/`system`/`config_label`, `task_id`/`capsule_id`/`instance_id`/`doc_id`, `score`/`successful`/`passed`/`resolved`, `output`/`response` → auto UTF-8 SHA-256)
+- **Plain CSV / JSONL / JSON** (including **Langfuse** CSV exports) — auto-maps common column aliases (`model`/`system`/`config_label`/`provider`, `task_id`/`capsule_id`/`instance_id`/`doc_id`/`trace_id`, `score`/`successful`/`passed`/`resolved`, `output`/`response` → auto UTF-8 SHA-256)
+- **Promptfoo** — native JSON output (`results.results[]` or flat `results[]`), preserving provider errors as `ungraded` and hashing responses automatically
+- **Inspect AI** — both native `.eval` ZIP archives (`header.json` + `samples/*.json`) and exported `.json` logs
 - **SWE-bench** — both official `SWE-bench/experiments` `results.json` (`resolved`, `no_logs`, `no_generation`) and harness evaluation reports (`resolved_ids`, `error_ids`, `unresolved_ids`)
-- **Inspect AI** — `.json` eval logs (extracts model, epochs, scorer values, errors, and response hashes)
 - **lm-evaluation-harness** — sample `.jsonl` and results `.json` files
+
+---
+
+## GitHub Action (CI Gate + Sticky PR Comments)
+
+Add 6 lines to any model or prompt workflow to automatically post a sticky X-Ray summary comment on pull requests and block merges when critical evaluation illusions (`E001`–`E004`) appear:
+
+```yaml
+- uses: ToadPresident/EvalSkill@v6.2.0
+  with:
+    inputs: promptfoo_results.json
+    fail-on: critical
+    post-pr-comment: true
+```
+
+Outputs include `critical-count`, `warning-count`, `report-html`, `summary-json`, and `pr-comment-md` (also written automatically to `$GITHUB_STEP_SUMMARY`). See [`action.yml`](action.yml).
 
 ```sh
 # Install CLI permanently (add [stats] for numpy/scipy budget planning, IRT & G-theory)

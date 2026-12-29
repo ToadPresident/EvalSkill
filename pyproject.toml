@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "evalskill"
-version = "6.1.0"
+version = "6.2.0"
 description = "The deterministic linter & X-Ray for LLM benchmarks—catch fake wins, judge drift, missing-grade traps, and pass@k illusions"
 readme = "README.md"
 license = { text = "MIT" }
