@@ -1,101 +1,118 @@
-# Launch & Community Distribution Kit
+# Launch & Community Distribution Kit (v6.1 — Real Public Benchmark Catches)
 
-Ready-to-post announcements grounded strictly in reproducible examples from this repository, plus directory submission targets.
+Ready-to-post announcements grounded 100% in reproducible findings from official public benchmarks (`SWE-bench/experiments` and `nnadgi01/corebench-analysis`).
 
 ---
 
 ## 1. X / Twitter Thread (English)
 
-**Tweet 1 (Hook + screenshot `docs/assets/benchmark-doctor-judge.png`)**
-> Your leaderboard flipped after switching LLM judges. Did the new judge actually disagree—or did 2 prompts silently regenerate and 3 tasks time out?
+**Tweet 1 (Hook + attach `docs/assets/hero-terminal-xray.png`)**
+> Stop shipping fake LLM leaderboard wins.
 >
-> We built **EvalSkill (v6.0, MIT)**—a set of deterministic Python diagnostics & Agent Skills for Claude Code / Codex / Cursor that catches eval illusions in 1 command. 🧵👇
-
-**Tweet 2 (The judge-drift trap)**
-> Naive averages on 12 tasks:
-> • Before (Judge-v1): Alpha 8.08 vs Beta 6.50 (+1.58)
-> • After (Judge-v2): Alpha 6.89 vs Beta 7.50 (ID-matched gap flips to −0.22!)
+> We ran our new deterministic eval linter (**EvalSkill v6.1, MIT**) on live public **SWE-bench Lite** and **CORE-Bench** logs.
 >
-> `evalskill doctor judge grades.csv` checks answer SHA-256 hashes and missing grades:
-> On hash-matched fixed answers, Alpha **still leads +1.43**. The flip came from 2 changed outputs + 3 missing Alpha grades—and it exports the exact 7 records to regrade.
+> In 2 seconds it caught:
+> • A **-4.00 pp** leaderboard loss that's actually **[-4.00, +5.67] pp** (unresolved!)
+> • **`pass@5` vs `pass^5`** crowning opposite frontier models on the exact same 39 tasks
+> • Row-level CIs **33% too narrow** due to pseudoreplication 🧵👇
 
-**Tweet 3 (Unequal repeats + SWE-bench error_ids + screenshot `docs/assets/repeat-comparison.png`)**
-> Two more traps we see constantly in AI evals:
-> 1. Comparing `pass@k` vs `pass^k` across unequal runs: the exact same log gives Agent-Volatile **+27.5 pp on `pass@3`** while Agent-Reliable crushes **`pass^3` by +43 to +52 pp**.
-> 2. Turning SWE-bench `error_ids` / timeouts into `0`s: EvalSkill keeps them `ungraded` and computes exact completion bounds.
+**Tweet 2 (Live SWE-bench Lite catch + attach `docs/assets/xray-swebench-lite.png`)**
+> Real catch #1 — Official SWE-bench Lite (`20250310_codefuse-cgm` vs `20250226_sweagent_claude-3-7`):
+>
+> Naive leaderboard: 44.00% vs 48.00% (**-4.00 pp**)
+> Why? 29 tasks had `no_logs` and got silently scored as 0.
+>
+> Run 1 command directly on the upstream GitHub URLs:
+> `evalskill check "codefuse-cgm=https://raw.githubusercontent.com/SWE-bench/experiments/main/evaluation/lite/20250310_codefuse-cgm/results/results.json" "sweagent-claude3.7=https://raw.githubusercontent.com/SWE-bench/experiments/main/evaluation/lite/20250226_sweagent_claude-3-7-sonnet-20250219/results/results.json" --total-tasks 300`
+>
+> Exact bounds: **[-4.00, +5.67] pp** + exact 29 instance IDs in `follow_up.json`.
 
-**Tweet 4 (Zero-data budget planner + install CTA)**
-> Bonus: before spending money on a pilot eval, run:
-> `evalskill plan budget-only --design nested --target-tasks 100 --target-depth 5 --budget 60 --setup 0 --unit 1`
-> It tells you immediately when a breadth-first allocation dominates *every* variance decomposition—so you can skip the pilot.
+**Tweet 3 (Live CORE-Bench catch + attach `docs/assets/xray-corebench-repeats.png`)**
+> Real catch #2 — Official CORE-Bench reliability logs (`codex|gpt-5` vs `codex|gpt-5.3-codex`, 39 tasks × 5 runs):
+>
+> • On `pass@5` (at least 1 of 5): **gpt-5 wins 100.0% vs 97.4%** (+2.56 pp)
+> • On `pass^5` (all 5 of 5): **gpt-5.3-codex wins 89.7% vs 76.9%** (+12.82 pp)
+> • Treating 195 rows as independent shrinks the 95% CI by **33%**!
+
+**Tweet 4 (Install & CI gate CTA)**
+> Works on CSV, JSONL, SWE-bench, Inspect AI, and lm-eval—with `--fail-on critical` for CI gates and zero-JS inline SVG X-Ray reports.
 >
 > Try it in 10 seconds:
-> `npx skills add ToadPresident/EvalSkill --skill benchmark-doctor`
-> or `uvx --from git+https://github.com/ToadPresident/EvalSkill evalskill demo`
+> • Python CLI: `uvx --from git+https://github.com/ToadPresident/EvalSkill evalskill demo --overwrite`
+> • Claude Code / Codex / Cursor skill: `npx skills add ToadPresident/EvalSkill --skill benchmark-doctor`
 >
-> Repo (MIT): https://github.com/ToadPresident/EvalSkill
+> GitHub (MIT): https://github.com/ToadPresident/EvalSkill
 
 ---
 
 ## 2. Hacker News / Reddit (`r/MachineLearning`, `r/LocalLLaMA`)
 
-**Title:** `Show HN: EvalSkill – Deterministic diagnostics & coding-agent skills to catch LLM benchmark illusions`
+**Title:** `Show HN: EvalSkill – A deterministic linter & X-Ray for LLM benchmarks (caught real flips on SWE-bench Lite & CORE-Bench)`
 
 **Body:**
-> Hi all—after repeatedly seeing LLM evaluation leaderboards flip due to subtle logging/scoring artifacts rather than real model changes, I refactored **EvalSkill (v6.0, MIT)** into three focused coding-agent skills (`benchmark-doctor`, `eval-budget-planner`, `m2m-validity-audit`) plus a zero-config Python CLI.
+> Hi HN — I built **EvalSkill (v6.1, MIT)**, a deterministic Python linter (`evalskill check`) and coding-agent skill set for catching silent evaluation bugs before you publish a leaderboard, model card, or paper table.
 >
-> What it catches deterministically (no LLM guessing, byte-verified replay):
-> 1. **Judge-change illusions:** Separates matching item IDs from matching SHA-256 answer hashes, bounds missing grades, and outputs the exact `follow_up.json` IDs and threshold needed to resolve an uncertain ranking.
-> 2. **Unequal repeat counts (`pass@k` vs `pass^k`):** Computes exact without-replacement subset averages (`any`, `all`) and ordered prefixes (`first_all`) at common depths, with paired task-cluster bootstrap intervals.
-> 3. **Missing/errored grades turned into zeros:** Directly ingests plain CSV/JSONL, **SWE-bench** evaluation reports (keeping `error_ids` ungraded), **Inspect AI** logs, and **lm-evaluation-harness** samples.
-> 4. **Wasted evaluation budgets:** Runs a zero-data cost-dominance check first to tell you when you can skip a pilot altogether, or fits a finite-panel G/D-study with leave-one-out sensitivity and full pilot-cost accounting.
-> 5. **Deep benchmark validity audits:** Regularized 1PL/2PL IRT ceiling checks, G-theory judge variance, 8 deterministic trace traps (`T1`–`T8`), and Measurement to Meaning (M2M) reporting.
+> Two real catches you can reproduce directly against upstream public GitHub logs in one command:
 >
-> Try the built-in demo with no setup:
+> 1. **Official SWE-bench Lite (`codefuse-cgm` vs `sweagent_claude-3-7`, 300 tasks):** Scoring 29 `no_logs` tasks as 0 gives a `-4.00 pp` gap (`44.00%` vs `48.00%`). Keeping them ungraded yields exact Manski completion bounds of `[-4.00, +5.67] pp` (crossing 0 — winner unresolved) and exports the exact 29 instance IDs to `follow_up.json`.
+> 2. **Official CORE-Bench reliability runs (`codex|gpt-5` vs `codex|gpt-5.3-codex`, 39 tasks × 5 runs):** `gpt-5` wins `pass@5` (`100.0%` vs `97.4%`, `+2.56 pp`), while `gpt-5.3-codex` wins `pass^5` (`89.7%` vs `76.9%`, `+12.82 pp`). Naive row-level resampling also shrinks the 95% CI by 33% relative to task-clustered bootstrap (`[-7.69, +1.54]` vs `[-9.74, +4.10]` pp).
+>
+> What `evalskill check` lints deterministically (zero LLM guessing, optional `--fail-on critical` CI gate, single-file offline SVG HTML dashboard):
+> - `E001`: Missing/error/`no_logs` grades silently scored as 0
+> - `E002`: Judge-switch regrading mixed with regenerated answers (SHA-256 hash drift)
+> - `E003`: Timely submission vs passing workspace state reversals under step caps
+> - `W001`/`W002`: `pass@k` vs `pass^k` flips & unequal repeat depths
+> - `W003`: Pseudoreplication CI shrinkage (row-level vs task-cluster bootstrap)
+> - `W004`/`W006`: Frontier ceiling saturation & conflicting score columns
+> - Plus `evalskill plan budget-only` (tells you with zero data when breadth dominates and you can skip running a pilot!)
+>
+> Try it locally with `uvx` or install as an Agent Skill:
 > ```sh
 > uvx --from git+https://github.com/ToadPresident/EvalSkill evalskill demo --overwrite
-> ```
-> Or install inside Claude Code / Codex / Cursor / OpenCode:
-> ```sh
 > npx skills add ToadPresident/EvalSkill --skill benchmark-doctor
 > ```
-> Repo & 5 runnable examples: https://github.com/ToadPresident/EvalSkill
->
-> Feedback welcome—especially on which evaluation log formats you'd like adapters for next!
+> Repo: https://github.com/ToadPresident/EvalSkill
 
 ---
 
-## 3. 中文社区帖（知乎 / V2EX / 小红书 / 微信公众号）
+## 3. 中文社区帖（知乎 / V2EX / 小红书 / 公众号）
 
-**标题：** 开源了个给 AI 评测“捉虫”的工具和 Agent Skill（EvalSkill v6.0）：一行命令拆穿换 Judge 排名翻转、pass@k 假象与超时算 0 分陷阱
+**标题：** 我给 AI 评测写了个“ESLint”（EvalSkill v6.1）：一行命令扫了 SWE-bench Lite 和 CORE-Bench 官方公开日志，抓出 3 个极隐蔽的榜单陷阱
 
 **正文：**
-做 LLM / Coding Agent 评测时，经常遇到明明模型没怎么变、榜单排名却突然翻转的情况。仔细一查，很多时候根本不是模型变强了，而是几个极隐蔽的评测陷阱：
-1. **换了个 LLM-as-a-Judge 榜单翻盘**：表面上模型 A 从 8.08 掉到 6.89、B 从 6.50 涨到 7.50，但一比对回答的 SHA-256 哈希，其实同答重评的题 A 依然稳赢 +1.43，翻盘完全是因为 2 道题被悄悄重生成了、还有 3 道题超时没评上。
-2. **SWE-bench / Agent 日志里把 `error_ids` 或超时直接算成 0 分**：把基础设施波动混成了模型能力差距。
-3. **不等次数的重复采样对比**：A 跑 3 遍、B 跑 5 遍，同一份日志看 `pass@3` 是 B 赢 27.5 个百分点，看 `pass^3`（全部通过）反而是 A 赢 43–52 个百分点。
-4. **预算有限时瞎做先导实验**：很多零 setup 成本的评测场景下，纯成本约束就能数学证明“尽量多做题、每题跑 1 次”弱支配所有方案，花钱跑 pilot 纯属浪费。
+写代码有 ESLint / Ruff，但发大模型榜单和论文表格前，大家几乎都是在“裸奔”算平均分。
 
-所以我把 **EvalSkill（MIT 协议）** 重构成了一套开箱即用的 **Python CLI + 3 个独立 Coding Agent Skills**（支持 Claude Code / Codex / Cursor / Gemini CLI / OpenCode）：
-- `benchmark-doctor`：排查换 judge、版本漂移、步数上限截断、缺失分与 `pass@k`/`pass^k` 对比，直接吃普通 CSV / JSONL / **SWE-bench** / **Inspect AI** / **lm-eval** 日志，生成带精确复查题号清单的 Markdown + HTML 报告；
-- `eval-budget-planner`：先零数据检查要不要跑先导实验，再基于有限总体 G/D-study 规划题量与重跑次数；
-- `m2m-validity-audit`：面向论文/深度研究者的 M2M 五维度效度审计 + 1PL/2PL IRT 饱和诊断 + G-theory + 8 类 trace 陷阱检查。
+我开源了一个确定性 AI 评测体检器 + Coding Agent Skill（**EvalSkill v6.1，MIT 协议**），一行命令 `evalskill check` 直接给你的评测日志拍 X 光片，输出红/黄/绿终端体检卡和带矢量 SVG 图表的离线 HTML 报告。
 
-30 秒直接体验（无需装 Node）：
+分享两个**直接对着官方公开 GitHub 日志跑出来的真实抓包**（100% 一行可复现）：
+
+1. **官方 SWE-bench Lite（300 题）：29 道 `no_logs` 题把“胜负未定”算成了“-4.00 pp 惨败”**
+   - 对比官方公开的 `20250310_codefuse-cgm` vs `20250226_sweagent_claude-3-7-sonnet`：
+   - 榜单直接把没日志的题算 0 分，表面结果是 `44.00% vs 48.00%`（差 -4 个百分点）；
+   - `evalskill check` 保留这 29 道未评题，直接算出精确完成区间是 **`[-4.00, +5.67] pp`**（横跨 0 线，胜负根本没定），并直接吐出精确的 29 个 instance ID 清单。
+
+2. **官方 CORE-Bench 前沿可靠性多轮日志（39 题 × 5 次）：同一批数据，指标一换冠军反转 + CI 虚窄 33%**
+   - 对比官方的 `codex|gpt-5` 和 `codex|gpt-5.3-codex`：
+   - 看 **`pass@5`**（5 次里对 1 次）：`gpt-5` 拿了 **100.0%** 赢过 `gpt-5.3-codex` 的 **97.4%**（+2.56 pp）；
+   - 看 **`pass^5`**（5 次全对）：`gpt-5.3-codex` **89.7%** 反杀 `gpt-5` 的 **76.9%**（领先 12.82 pp）！
+   - 更隐蔽的是：**如果把 195 条重复记录当成独立样本算 95% 置信区间，区间宽度比按 39 个任务聚类虚窄了整整 33%**！同时该 split 里 7 个前沿配置已有 3 个超过 95% 触及天花板。
+
+支持 Plain CSV / JSONL / **SWE-bench**（含官方 `results.json`）/ **Inspect AI** / **lm-eval**，还能 `--fail-on critical` 挂进 CI 当发榜门禁。
+
+10 秒体验（直接配图 `hero-terminal-xray.png` + `xray-swebench-lite.png`）：
 ```sh
+# Python 一行免装体验
 uvx --from git+https://github.com/ToadPresident/EvalSkill evalskill demo --overwrite
-```
-或者直接装进 Claude Code / Codex / Cursor：
-```sh
+
+# 或装进 Claude Code / Codex / Cursor / OpenCode
 npx skills add ToadPresident/EvalSkill --skill benchmark-doctor
 ```
-项目地址（附 5 个一键复现示例）：https://github.com/ToadPresident/EvalSkill
+GitHub：https://github.com/ToadPresident/EvalSkill
 
 ---
 
-## 4. Directory & Awesome-List Submission Checklist
+## 4. Directory Submission Checklist
 
-- [ ] **skills.sh**: Run `npx skills add ToadPresident/EvalSkill --skill benchmark-doctor` from a public telemetry-enabled environment (or follow `vercel-labs/skills` indexing docs) so `benchmark-doctor`, `eval-budget-planner`, and `m2m-validity-audit` appear in `skills.sh`.
-- [ ] **Awesome Agent Skills / Claude Code Skills lists**: Submit a PR adding `benchmark-doctor` under *Testing / Evaluation / AI Research*.
-- [ ] **Awesome LLM Evaluation lists**: Submit `EvalSkill` under *Statistical Diagnostics & Meta-Evaluation*.
-- [ ] **PyPI (optional next step)**: Run `uv build && uv publish` so users can install with `pip install evalskill` / `uvx evalskill demo` without the `git+https://...` URL.
+- [ ] Run `npx skills add ToadPresident/EvalSkill --skill benchmark-doctor` (telemetry enabled) for `skills.sh` indexing.
+- [ ] Submit PR to `awesome-agent-skills` / `awesome-claude-skills` / `awesome-llm-eval`.
+- [ ] Optional: `uv build && uv publish` to PyPI so users can run `uvx evalskill check ...` directly.

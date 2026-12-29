@@ -25,9 +25,12 @@ CORE_SCHEMA = EVALSKILL / "core" / "schema"
 SKILL_MANIFESTS: dict[str, list[tuple[Path, str]]] = {
     "benchmark-doctor": [
         (EVALSKILL / "adapters.py", "scripts/adapters.py"),
+        (EVALSKILL / "linter.py", "scripts/linter.py"),
+        (EVALSKILL / "xray_visual.py", "scripts/xray_visual.py"),
         (EVALSKILL / "quick.py", "scripts/quick.py"),
         (CORE_SCRIPTS / "quick_doctor.py", "scripts/quick_doctor.py"),
         (CORE_SCRIPTS / "benchmark_doctor.py", "scripts/benchmark_doctor.py"),
+        (CORE_SCRIPTS / "design_study.py", "scripts/design_study.py"),
         (CORE_SCRIPTS / "doctor_judge.py", "scripts/doctor_judge.py"),
         (CORE_SCRIPTS / "doctor_version.py", "scripts/doctor_version.py"),
         (CORE_SCRIPTS / "doctor_budget.py", "scripts/doctor_budget.py"),

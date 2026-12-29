@@ -18,7 +18,9 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
 import adapters  # noqa: E402
+import linter  # noqa: E402
 import quick  # noqa: E402
+import xray_visual  # noqa: E402
 
 
 def _parse_scale(text: str | None) -> tuple[float, float] | None:
@@ -62,6 +64,26 @@ def main(argv: list[str] | None = None) -> int:
             stream.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="cmd", required=True)
+
+    p_k = sub.add_parser("check", help="Auto-lint logs for eval illusions, judge drift, pass@k flips, and saturation")
+    p_k.add_argument("inputs", nargs="+")
+    p_k.add_argument("-o", "--output", type=Path, default=Path("doctor_out/xray"))
+    p_k.add_argument("--left")
+    p_k.add_argument("--right")
+    p_k.add_argument("--before")
+    p_k.add_argument("--after")
+    p_k.add_argument("--condition")
+    p_k.add_argument("--scale")
+    p_k.add_argument("--cap", type=int)
+    p_k.add_argument("--total-tasks", type=int)
+    p_k.add_argument("--benchmark")
+    p_k.add_argument("--format", default="auto")
+    p_k.add_argument("--metric-name")
+    p_k.add_argument("--col", action="append")
+    p_k.add_argument("--fail-on", choices=["none", "critical", "warning"], default="none")
+    p_k.add_argument("--no-color", action="store_true")
+    p_k.add_argument("--overwrite", action="store_true")
+    p_k.add_argument("--json", action="store_true", dest="as_json")
 
     p_j = sub.add_parser("judge", help="Diagnose score/ranking shifts after a judge change")
     p_j.add_argument("inputs", nargs="+")
@@ -138,6 +160,26 @@ def main(argv: list[str] | None = None) -> int:
 
     args = parser.parse_args(argv)
     try:
+        if args.cmd == "check":
+            report = linter.run_check(
+                args.inputs, output=args.output, left=args.left, right=args.right,
+                before=args.before, after=args.after, condition=args.condition,
+                scale=_parse_scale(args.scale), cap=args.cap, total_tasks=args.total_tasks,
+                benchmark=args.benchmark, fmt=args.format, metric_name=args.metric_name,
+                column_overrides=_parse_cols(args.col), overwrite=args.overwrite,
+            )
+            if args.as_json:
+                print(json.dumps(report, indent=2, ensure_ascii=False))
+            else:
+                print(xray_visual.render_terminal(report, color=(not args.no_color) and sys.stdout.isatty()))
+                if "artifacts" in report:
+                    print(f"\n  Visual X-Ray HTML : {report['artifacts']['html']}")
+                    print(f"  Follow-up IDs     : {report['artifacts']['follow_up']}")
+            if args.fail_on == "critical" and report["counts"]["critical"] > 0:
+                return 2
+            if args.fail_on == "warning" and (report["counts"]["critical"] > 0 or report["counts"]["warning"] > 0):
+                return 2
+            return 0
         if args.cmd == "convert":
             rows, meta = adapters.load_records(args.inputs, fmt=args.format, metric=args.metric_name)
             adapters.export_standard_csv(rows, args.output)

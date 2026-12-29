@@ -1,29 +1,40 @@
 ---
 name: benchmark-doctor
-description: Diagnose why an LLM benchmark score or leaderboard ranking changed—grader updates, missing or timed-out grades, benchmark version drift, unequal repeat counts (pass@k / pass^k), and step or cost caps. Works directly on CSV, JSONL, Inspect AI, lm-eval, and SWE-bench logs.
+description: Lint and X-Ray LLM benchmark logs in one command to catch fake leaderboard wins—missing/error grades scored as zero, judge-switch answer drift, benchmark release diffs, unequal pass@k vs pass^k flips, pseudoreplication, ceiling saturation, and step-cap reversals. Works directly on CSV, JSONL, SWE-bench, Inspect AI, and lm-eval logs.
 metadata:
-  version: "6.0.0"
-  compatibility: Any Agent Skills host (Claude Code, Codex, Cursor, Gemini CLI, Copilot, OpenCode). Requires Python 3.10+. Repeat comparisons require jsonschema>=4.18; judge/version/budget/cost diagnostics run on the Python standard library alone.
+  version: "6.1.0"
+  compatibility: Any Agent Skills host (Claude Code, Codex, Cursor, Gemini CLI, Copilot, OpenCode). Requires Python 3.10+. Repeat comparisons require jsonschema>=4.18; check/judge/version/budget/cost diagnostics run on the Python standard library alone.
 ---
 
-# Benchmark Doctor
+# Benchmark Doctor (Eval Linter & X-Ray)
 
-Diagnose leaderboard shifts, grading regressions, missing-score illusions, and unequal repeat counts using deterministic Python checks. **Respond in the user's language** unless they ask otherwise. Lead with the headline verdict, exact denominator, and the smallest list of records worth checking next.
+Diagnose leaderboard shifts, missing-grade illusions, grading drift, `pass@k` vs `pass^k` flips, and pseudoreplication using deterministic Python checks. **Respond in the user's language** unless they ask otherwise. Lead with the headline verdict, exact denominator, and the smallest list of records worth checking next.
 
 Resolve all bundled scripts and references from this `SKILL.md` directory, and write output bundles into the user's workspace (never inside the installed skill folder).
 
-## Pick the right check
+## Default first move: run the unified X-Ray linter
+
+Whenever the user hands you eval CSV/JSONL files, SWE-bench `results.json` / reports, Inspect AI logs, or lm-eval sample logs, start with **one command**:
+
+```sh
+python3 scripts/quick_doctor.py check <logs...> -o <out_dir> --overwrite
+```
+
+It auto-detects the format and structure, runs every applicable deterministic rule (`E001` missing-grade flip, `E002` judge-switch answer drift, `E003` delivery-cap reversal, `E004` denominator mismatch, `W001` `pass@k` vs `pass^k` flip, `W002` unequal trial depths, `W003` pseudoreplication CI shrinkage, `W004` ceiling saturation, `W006` score-field disagreement), and renders an offline **inline-SVG visual HTML report (`xray_report.html`)** plus `follow_up.json`. Pass `--fail-on critical` when using it as a CI gate.
+
+## Focused commands (when you need a specific replay bundle)
 
 | User question | Zero-config command (from this skill directory) |
 |---|---|
-| Leaderboard flipped after switching LLM judges or rubrics | `python3 scripts/quick_doctor.py judge <data.csv\|jsonl> -o <out_dir>` |
-| Comparing scores across two benchmark versions / releases | `python3 scripts/quick_doctor.py version <manifest.csv\|json> -o <out_dir>` |
+| Full X-Ray auto-lint (recommended default) | `python3 scripts/quick_doctor.py check <logs...> -o <out_dir>` |
+| Leaderboard flipped after switching LLM judges | `python3 scripts/quick_doctor.py judge <data.csv\|jsonl> -o <out_dir>` |
+| Comparing scores across two benchmark versions | `python3 scripts/quick_doctor.py version <manifest.csv\|json> -o <out_dir>` |
 | Step/turn cap or timely-submission rule flipped the winner | `python3 scripts/quick_doctor.py budget <runs.csv\|jsonl> --cap 30 -o <out_dir>` |
-| Unequal trials per task (`pass@1`, `pass@k`, `pass^k`, prefix) or missing/error grades | `python3 scripts/quick_doctor.py repeats <logs...> -o <out_dir>` |
+| Detailed common-depth `pass@1`/`pass@k`/`pass^k`/`first_all` table | `python3 scripts/quick_doctor.py repeats <logs...> -o <out_dir>` |
 | Single-run cost cap, paired grader flags, or marginal totals | `python3 scripts/matched_records.py cost\|flags\|bounds ...` |
 | Convert Inspect AI, lm-eval, or SWE-bench reports to CSV | `python3 scripts/quick_doctor.py convert <logs...> -o normalized.csv` |
 
-`quick_doctor.py` accepts plain CSV, JSONL, JSON, **Inspect AI** eval logs, **lm-evaluation-harness** sample logs, and **SWE-bench** evaluation reports. You can label separate files with `modelA=pathA.json modelB=pathB.json`. If response text is provided without `output_sha256`, it hashes the UTF-8 response bytes automatically and verifies the generated bundle by byte-exact replay.
+`quick_doctor.py` accepts plain CSV, JSONL, JSON, **SWE-bench** reports & official `results.json` (`--total-tasks 300` for Lite), **Inspect AI** logs, and **lm-evaluation-harness** logs. Label separate files or URLs with `modelA=pathA.json modelB=pathB.json`. If response text is provided without `output_sha256`, it hashes UTF-8 response bytes automatically.
 
 ## Core measurement guardrails
 

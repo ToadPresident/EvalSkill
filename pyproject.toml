@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "evalskill"
-version = "6.0.0"
-description = "Deterministic diagnostics, budget planning, and validity audits for AI benchmarks and coding agents"
+version = "6.1.0"
+description = "The deterministic linter & X-Ray for LLM benchmarks—catch fake wins, judge drift, missing-grade traps, and pass@k illusions"
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"

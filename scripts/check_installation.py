@@ -52,6 +52,15 @@ def check_benchmark_doctor(installed: Path, temp: Path) -> None:
         if not follow["records"]["within_target"]:
             raise ValueError("Installed benchmark-doctor missed ungraded/changed follow-up items")
 
+        out_xray = ws / "xray_out"
+        subprocess.run(
+            [sys.executable, "-I", "-B", str(installed / "scripts" / "quick_doctor.py"),
+             "check", str(grades), "--scale", "1,10", "--no-color", "-o", str(out_xray)],
+            cwd=ws, check=True, capture_output=True, timeout=30,
+        )
+        if "<svg" not in (out_xray / "xray_report.html").read_text(encoding="utf-8"):
+            raise ValueError("Installed benchmark-doctor check did not render inline SVG X-Ray report")
+
         # 2. Strict unequal-depth comparison + target replay + tamper detection
         packet = ws / "packet"
         packet.mkdir()

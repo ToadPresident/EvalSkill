@@ -9,7 +9,9 @@ import sys
 
 from evalskill import __version__
 from evalskill import adapters
+from evalskill import linter
 from evalskill import quick
+from evalskill import xray_visual
 
 
 CORE_DIR = Path(__file__).resolve().parent / "core"
@@ -56,7 +58,6 @@ def _run_demo(output: Path, overwrite: bool, as_json: bool) -> int:
     repo_root = Path(__file__).resolve().parents[1]
     sample = repo_root / "examples" / "01_judge_drift_illusion" / "grades.csv"
     if not sample.exists():
-        # Fallback synthetic demo inside output/input when installed from wheel without repo examples.
         sample_dir = output / "_demo_input"
         sample_dir.mkdir(parents=True, exist_ok=True)
         sample = sample_dir / "grades.csv"
@@ -70,16 +71,19 @@ def _run_demo(output: Path, overwrite: bool, as_json: bool) -> int:
             "Beta-70B,t03,Judge-v1,5,ans-b-03\nBeta-70B,t03,Judge-v2,9,ans-b-03-regenerated\n",
             encoding="utf-8",
         )
-    res = quick.run_quick_judge(
+    report = linter.run_check(
         [sample],
-        output,
+        output=output,
         scale=(1, 10),
-        benchmark="Arena-Eval-Demo",
-        version="2026-Q4",
-        data_origin="synthetic",
+        benchmark="Judge-Drift Demo (Synthetic)",
         overwrite=overwrite,
     )
-    _print_result(res, as_json)
+    if as_json:
+        print(json.dumps(report, indent=2, ensure_ascii=False))
+    else:
+        print(xray_visual.render_terminal(report, color=sys.stdout.isatty()))
+        print(f"\n  Visual X-Ray HTML : {report['artifacts']['html']}")
+        print(f"  Follow-up IDs     : {report['artifacts']['follow_up']}")
     return 0
 
 
@@ -96,6 +100,30 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--version", action="version", version=f"evalskill {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
+
+    # 0. check (primary unified X-Ray linter)
+    p_chk = sub.add_parser(
+        "check",
+        help="Auto-lint benchmark logs for missing-grade illusions, judge drift, pass@k flips, pseudoreplication & saturation",
+    )
+    p_chk.add_argument("inputs", nargs="+", help="Local CSV/JSONL/JSON/Inspect/lm-eval/SWE-bench file(s) or label=https://... URLs")
+    p_chk.add_argument("-o", "--output", type=Path, default=Path("evalskill_out/xray"), help="Output directory for HTML X-Ray & JSON")
+    p_chk.add_argument("--left", help="Left system name (auto-selected if omitted)")
+    p_chk.add_argument("--right", help="Right system name (auto-selected if omitted)")
+    p_chk.add_argument("--before", help="Original judge name (for judge-switch logs)")
+    p_chk.add_argument("--after", help="New judge name (for judge-switch logs)")
+    p_chk.add_argument("--condition", help="Split/condition filter (auto-selected if omitted)")
+    p_chk.add_argument("--scale", help="Declared score scale as min,max (e.g. 1,10)")
+    p_chk.add_argument("--cap", type=int, help="Step/turn cap (for capped execution logs)")
+    p_chk.add_argument("--total-tasks", type=int, help="Total benchmark task count (e.g. 300 for SWE-bench Lite)")
+    p_chk.add_argument("--benchmark", help="Display title for the report")
+    p_chk.add_argument("--format", default="auto", choices=["auto", "csv", "jsonl", "json", "inspect", "lm-eval", "swebench", "swebench-results"])
+    p_chk.add_argument("--metric-name", help="Score key for Inspect AI or lm-eval")
+    p_chk.add_argument("--col", action="append", help="Column override as role=column (repeatable)")
+    p_chk.add_argument("--fail-on", choices=["none", "critical", "warning"], default="none", help="Exit nonzero on findings (CI gate)")
+    p_chk.add_argument("--no-color", action="store_true", help="Disable ANSI color in terminal output")
+    p_chk.add_argument("--overwrite", action="store_true")
+    p_chk.add_argument("--json", action="store_true", dest="as_json")
 
     # 1. doctor
     doc = sub.add_parser("doctor", help="Diagnose score/ranking changes (judge, version, budget, cost, flags, bounds)")
@@ -249,6 +277,39 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "demo":
             return _run_demo(args.output, args.overwrite, args.as_json)
+
+        if args.command == "check":
+            report = linter.run_check(
+                args.inputs,
+                output=args.output,
+                left=args.left,
+                right=args.right,
+                before=args.before,
+                after=args.after,
+                condition=args.condition,
+                scale=_parse_scale(args.scale),
+                cap=args.cap,
+                total_tasks=args.total_tasks,
+                benchmark=args.benchmark,
+                fmt=args.format,
+                metric_name=args.metric_name,
+                column_overrides=_parse_col_overrides(args.col),
+                overwrite=args.overwrite,
+            )
+            if args.as_json:
+                print(json.dumps(report, indent=2, ensure_ascii=False))
+            else:
+                use_color = (not args.no_color) and sys.stdout.isatty()
+                print(xray_visual.render_terminal(report, color=use_color))
+                if "artifacts" in report:
+                    print(f"\n  Visual X-Ray HTML : {report['artifacts']['html']}")
+                    print(f"  Summary JSON      : {report['artifacts']['json']}")
+                    print(f"  Follow-up IDs     : {report['artifacts']['follow_up']}")
+            if args.fail_on == "critical" and report["counts"]["critical"] > 0:
+                return 2
+            if args.fail_on == "warning" and (report["counts"]["critical"] > 0 or report["counts"]["warning"] > 0):
+                return 2
+            return 0
 
         if args.command == "convert":
             rows, meta = adapters.load_records(args.inputs, fmt=args.format, metric=args.metric_name)

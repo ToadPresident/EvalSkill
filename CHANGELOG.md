@@ -1,5 +1,15 @@
 # Changelog
 
+## 6.1.0 - 2026-12-29
+
+Turned EvalSkill into a one-command **LLM Benchmark Linter & X-Ray** (`evalskill check`) with inline-SVG visual diagnostics and live real-benchmark adapters.
+
+### Added
+- **Unified one-command linter (`evalskill check` & `quick_doctor.py check`)**: Auto-detects eval structure and runs deterministic rules `E001`–`E004`, `W001`–`W006`, `I001`, and `P001`–`P003` with `--fail-on critical|warning` CI gate exit codes and colored terminal summary cards.
+- **Offline inline-SVG X-Ray HTML reports (`evalskill/xray_visual.py`)**: Zero-JS, zero-CDN dashboards with Gap & Bounds Forest Plots, `pass@k` vs `pass^k` crossing curves, task-health stacked bars, KPI cards, and actionable record-ID chips.
+- **Official `SWE-bench/experiments` `results.json` adapter & direct `https://` URL ingestion**: Run `evalskill check` directly against upstream public SWE-bench Lite/Verified submissions (`--total-tasks 300`) or CORE-Bench `runs.csv` without manual download or column overrides.
+- **Real public benchmark showcases in `README.md`** (official SWE-bench Lite missing-log bounds & official CORE-Bench frontier repeat `pass@5`/`pass^5` flip + 33% pseudoreplication CI shrinkage).
+
 ## 6.0.0 - 2026-12-29
 
 Major product redesign focused on usability, portability, and zero-friction adoption while preserving 100% of EvalSkill's deterministic verification guarantees.

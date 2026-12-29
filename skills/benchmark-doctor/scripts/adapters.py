@@ -13,7 +13,10 @@ import json
 import math
 from pathlib import Path
 import re
+import tempfile
 from typing import Any
+from urllib.parse import urlparse
+from urllib.request import Request, urlopen
 
 
 MISSING_TOKENS = {"", "none", "null", "na", "n/a", "nan", "missing", "ungraded", "error", "infra_error", "timeout"}
@@ -21,10 +24,10 @@ TRUE_TOKENS = {"1", "1.0", "true", "t", "yes", "y", "pass", "passed", "correct",
 FALSE_TOKENS = {"0", "0.0", "false", "f", "no", "n", "fail", "failed", "incorrect", "i", "unresolved", "valid_fail"}
 
 ALIASES = {
-    "system": ("system", "system_id", "model", "model_id", "model_name", "agent", "config", "config_id", "solver", "candidate", "run_name"),
-    "item": ("item", "item_id", "task", "task_id", "instance_id", "question_id", "problem_id", "doc_id", "sample_id", "id"),
-    "score": ("score", "passed", "pass", "success", "successful", "resolved", "correct", "reward", "grade", "rating", "accuracy", "acc", "exact_match", "value"),
-    "trial": ("trial", "trial_id", "repeat", "repeat_id", "attempt", "attempt_id", "epoch", "run", "run_id", "seed", "sample"),
+    "system": ("system", "system_id", "config_label", "agent_id", "model", "model_id", "model_name", "agent", "config", "config_id", "solver", "candidate", "run_name"),
+    "item": ("item", "item_id", "capsule_id", "task", "task_id", "instance_id", "question_id", "problem_id", "doc_id", "sample_id", "id"),
+    "score": ("score", "successful", "passed", "pass", "success", "resolved", "correct", "reward", "grade", "rating", "accuracy", "acc", "exact_match", "value"),
+    "trial": ("trial", "trial_id", "rep_idx", "repeat", "repeat_id", "attempt", "attempt_id", "epoch", "run", "run_id", "seed", "sample"),
     "judge": ("judge", "grader", "evaluator", "rater", "judge_id", "grader_id", "scorer"),
     "output_sha256": ("output_sha256", "answer_sha256", "response_sha256", "completion_sha256", "hash", "digest"),
     "output_text": ("output", "answer", "response", "completion", "prediction", "model_output", "patch", "text"),
@@ -54,13 +57,35 @@ def sha256_text(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def parse_labeled_path(spec: str) -> tuple[str | None, Path]:
-    """Allow either 'path/to/file.json' or 'label=path/to/file.json'."""
-    if "=" in spec and not Path(spec).exists():
-        label, raw_path = spec.split("=", 1)
-        if label.strip() and raw_path.strip():
-            return label.strip(), Path(raw_path.strip())
-    return None, Path(spec)
+def parse_labeled_path(spec: str) -> tuple[str | None, str]:
+    """Allow 'path', 'label=path', 'https://...', or 'label=https://...'."""
+    if spec.startswith(("http://", "https://")):
+        return None, spec
+    if "=" in spec:
+        label, raw_target = spec.split("=", 1)
+        if raw_target.strip().startswith(("http://", "https://")):
+            return (label.strip() or None), raw_target.strip()
+        if not Path(spec).exists() and label.strip() and raw_target.strip():
+            return label.strip(), raw_target.strip()
+    return None, spec
+
+
+def _fetch_if_url(target: str) -> tuple[Path, str]:
+    """Download an explicit https:// URL to a temp file, or return local Path."""
+    if target.startswith(("http://", "https://")):
+        parsed = urlparse(target)
+        suffix = Path(parsed.path).suffix or ".json"
+        stem = Path(parsed.path).stem or "remote"
+        req = Request(target, headers={"User-Agent": "EvalSkill/6.1"})
+        with urlopen(req, timeout=30) as resp:
+            data = resp.read()
+        tmp = Path(tempfile.mkdtemp(prefix="evalskill-url-")) / f"{stem}{suffix}"
+        tmp.write_bytes(data)
+        return tmp, target
+    p = Path(target)
+    if not p.exists():
+        raise FileNotFoundError(f"Input file not found: {p}")
+    return p, p.name
 
 
 def _norm_key(name: str) -> str:
@@ -185,6 +210,8 @@ def detect_format(path: Path) -> str:
                 return "inspect"
             if any(k in obj for k in ("resolved_ids", "unresolved_ids", "completed_ids", "error_ids")):
                 return "swebench"
+            if "resolved" in obj and isinstance(obj["resolved"], list) and any(k in obj for k in ("no_logs", "no_generation")):
+                return "swebench-results"
             if "results" in obj and isinstance(obj["results"], dict) and "samples" in obj:
                 return "lm-eval"
         if isinstance(obj, list):
@@ -412,47 +439,119 @@ def _read_tabular(path: Path, fmt: str, label: str | None = None, overrides: dic
     return rows, meta
 
 
+def _read_swebench_results_raw(path: Path, label: str | None = None, source_name: str = "") -> dict[str, Any]:
+    """Read official SWE-bench/experiments results.json ({resolved, no_logs, no_generation})."""
+    data = json.loads(path.read_text(encoding="utf-8"))
+    inferred = label
+    if not inferred:
+        # Handle .../evaluation/lite/<submission_name>/results/results.json
+        parts = [p for p in source_name.replace("\\", "/").split("/") if p]
+        if len(parts) >= 3 and parts[-1] == "results.json" and parts[-2] == "results":
+            inferred = parts[-3]
+        else:
+            inferred = path.stem
+    condition = "swebench_lite" if "/lite/" in source_name.lower() else (
+        "swebench_verified" if "/verified/" in source_name.lower() else "swebench"
+    )
+    return {
+        "system": inferred,
+        "condition": condition,
+        "resolved": {str(x) for x in data.get("resolved", [])},
+        "no_logs": {str(x) for x in data.get("no_logs", [])},
+        "no_generation": {str(x) for x in data.get("no_generation", [])},
+    }
+
+
+def _materialize_swebench_results(entries: list[dict[str, Any]], total_tasks: int | None) -> list[dict[str, Any]]:
+    union_ids = sorted(set().union(*(e["resolved"] | e["no_logs"] | e["no_generation"] for e in entries)))
+    inferred_total = total_tasks
+    if inferred_total is None:
+        if any(e["condition"] == "swebench_lite" for e in entries):
+            inferred_total = max(300, len(union_ids))
+        elif any(e["condition"] == "swebench_verified" for e in entries):
+            inferred_total = max(500, len(union_ids))
+        else:
+            inferred_total = len(union_ids)
+    if inferred_total < len(union_ids):
+        raise ValueError(f"--total-tasks ({inferred_total}) is smaller than observed unique tasks ({len(union_ids)}).")
+    all_ids = list(union_ids) + [f"unresolved_shared_{i:04d}" for i in range(1, inferred_total - len(union_ids) + 1)]
+    rows: list[dict[str, Any]] = []
+    for e in entries:
+        for item in all_ids:
+            if item in e["resolved"]:
+                score, status, note = 1, "graded", "resolved"
+            elif item in e["no_logs"]:
+                score, status, note = None, "ungraded", "no_logs"
+            elif item in e["no_generation"]:
+                score, status, note = 0, "graded", "no_generation"
+            else:
+                score, status, note = 0, "graded", "unresolved"
+            rows.append({
+                "system": e["system"],
+                "item": item,
+                "trial": "0",
+                "score": score,
+                "status": status,
+                "condition": e["condition"],
+                "_swebench_state": note,
+            })
+    return rows
+
+
 def load_records(
     inputs: list[str | Path],
     *,
     fmt: str = "auto",
     metric: str | None = None,
     column_overrides: dict[str, str] | None = None,
+    total_tasks: int | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """Load one or more evaluation files into normalized records."""
+    """Load one or more evaluation files (or explicit https:// URLs) into normalized records."""
     all_rows: list[dict[str, Any]] = []
+    swebench_results_entries: list[dict[str, Any]] = []
     formats: list[str] = []
     hashed_from_text = False
     has_explicit_trial = False
     sources: list[str] = []
+    raw_headers: list[str] = []
     for raw_spec in inputs:
-        label, path = parse_labeled_path(str(raw_spec))
-        if not path.exists():
-            raise FileNotFoundError(f"Input file not found: {path}")
+        label, target = parse_labeled_path(str(raw_spec))
+        path, source_name = _fetch_if_url(target)
         detected = detect_format(path) if fmt == "auto" else fmt
         formats.append(detected)
-        sources.append(path.name)
+        sources.append(source_name)
         if detected == "inspect":
             rows = _read_inspect_log(path, label=label, metric=metric)
             has_explicit_trial = True
             hashed_from_text = True
+            all_rows.extend(rows)
         elif detected == "swebench":
             rows = _read_swebench_report(path, label=label)
+            has_explicit_trial = True
+            all_rows.extend(rows)
+        elif detected == "swebench-results":
+            swebench_results_entries.append(_read_swebench_results_raw(path, label=label, source_name=source_name))
             has_explicit_trial = True
         elif detected == "lm-eval":
             rows = _read_lm_eval(path, label=label, metric=metric)
             has_explicit_trial = True
             hashed_from_text = True
+            all_rows.extend(rows)
         else:
             rows, meta = _read_tabular(path, detected, label=label, overrides=column_overrides)
             hashed_from_text = hashed_from_text or meta["hashed_from_text"]
             has_explicit_trial = has_explicit_trial or meta["has_explicit_trial"]
-        all_rows.extend(rows)
+            if rows:
+                raw_headers = sorted(set(raw_headers) | set(rows[0].keys()))
+            all_rows.extend(rows)
+    if swebench_results_entries:
+        all_rows.extend(_materialize_swebench_results(swebench_results_entries, total_tasks))
     return all_rows, {
         "formats": sorted(set(formats)),
         "sources": sources,
         "hashed_from_text": hashed_from_text,
         "has_explicit_trial": has_explicit_trial,
+        "raw_headers": raw_headers,
     }
 
 

@@ -139,11 +139,85 @@ def test_lm_eval_jsonl_adapter_and_demo_command(tmp_path):
 
     demo_out = tmp_path / "demo_run"
     assert cli.main(["demo", "-o", str(demo_out), "--overwrite"]) == 0
-    assert (demo_out / "report.html").exists()
+    assert (demo_out / "xray_report.html").exists()
+    assert "<svg" in (demo_out / "xray_report.html").read_text(encoding="utf-8")
+
+
+def test_evalskill_check_linter_rules_ci_gate_and_swebench_results(tmp_path):
+    # 1. Judge-drift check + --fail-on critical returns exit code 2
+    out_judge = tmp_path / "xray_judge"
+    rc = cli.main([
+        "check", str(EXAMPLES / "01_judge_drift_illusion" / "grades.csv"),
+        "--scale", "1,10", "--fail-on", "critical", "--no-color", "-o", str(out_judge),
+    ])
+    assert rc == 2
+    summary = json.loads((out_judge / "xray_summary.json").read_text(encoding="utf-8"))
+    rules = {f["rule_id"] for f in summary["findings"]}
+    assert {"E001", "E002"} <= rules
+    assert "<svg" in (out_judge / "xray_report.html").read_text(encoding="utf-8")
+
+    # 2. Unequal repeats check catches W001 + W002 + renders pass@k vs pass^k SVG
+    out_rep = tmp_path / "xray_rep"
+    rc_rep = cli.main([
+        "check", str(EXAMPLES / "02_unequal_repeats_pass_k" / "runs.csv"),
+        "--no-color", "-o", str(out_rep),
+    ])
+    assert rc_rep == 0
+    rep_sum = json.loads((out_rep / "xray_summary.json").read_text(encoding="utf-8"))
+    rep_rules = {f["rule_id"] for f in rep_sum["findings"]}
+    assert {"W001", "W002"} <= rep_rules
+    assert "pass@k vs pass^k" in (out_rep / "xray_report.html").read_text(encoding="utf-8")
+
+    # 3. Official SWE-bench/experiments results.json format ({resolved, no_logs, no_generation})
+    swe_a = tmp_path / "model_a.json"
+    swe_b = tmp_path / "model_b.json"
+    swe_a.write_text(json.dumps({
+        "resolved": [f"t{i}" for i in range(44)],
+        "no_logs": [f"m{i}" for i in range(10)],
+        "no_generation": ["ng1"],
+    }), encoding="utf-8")
+    swe_b.write_text(json.dumps({
+        "resolved": [f"t{i}" for i in range(48)],
+        "no_logs": [],
+        "no_generation": [],
+    }), encoding="utf-8")
+    out_swe = tmp_path / "xray_swe"
+    rc_swe = cli.main([
+        "check", f"ModelA={swe_a}", f"ModelB={swe_b}",
+        "--total-tasks", "100", "--fail-on", "critical", "--no-color", "-o", str(out_swe),
+    ])
+    assert rc_swe == 2
+    swe_sum = json.loads((out_swe / "xray_summary.json").read_text(encoding="utf-8"))
+    assert any(f["rule_id"] == "E001" for f in swe_sum["findings"])
+    assert len(swe_sum["follow_up_ids"]) == 10
+
+    # 4. Score-field disagreement (W006) + ceiling saturation (W004)
+    tbl = tmp_path / "conflict.csv"
+    lines = ["config_label,capsule_id,rep_idx,successful,harness_successful,split"]
+    for i in range(10):
+        for r in range(3):
+            lines.append(f"M1,c{i},{r},True,True,main")
+            lines.append(f"M2,c{i},{r},{'True' if i < 9 else 'False'},{'False' if i == 0 and r == 0 else ('True' if i < 9 else 'False')},main")
+            lines.append(f"M3,c{i},{r},True,True,main")
+    tbl.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    out_w = tmp_path / "xray_w"
+    assert cli.main(["check", str(tbl), "--left", "M1", "--right", "M2", "--no-color", "-o", str(out_w)]) == 0
+    w_rules = {f["rule_id"] for f in json.loads((out_w / "xray_summary.json").read_text(encoding="utf-8"))["findings"]}
+    assert {"W004", "W006"} <= w_rules
 
 
 def test_standalone_skill_scripts_run_without_evalskill_package(tmp_path):
-    # Run quick_doctor.py and quick_plan.py with -I (isolated from site-packages/repo root)
+    # Run quick_doctor.py check + judge and quick_plan.py with -I (isolated from site-packages/repo root)
+    out_chk = tmp_path / "standalone_check"
+    subprocess.run(
+        [sys.executable, "-I", "-B",
+         str(REPO / "skills" / "benchmark-doctor" / "scripts" / "quick_doctor.py"),
+         "check", str(EXAMPLES / "01_judge_drift_illusion" / "grades.csv"),
+         "--scale", "1,10", "--no-color", "-o", str(out_chk)],
+        cwd=tmp_path, check=True, capture_output=True, text=True,
+    )
+    assert (out_chk / "xray_report.html").exists()
+
     out_doc = tmp_path / "standalone_doc"
     subprocess.run(
         [sys.executable, "-I", "-B",
